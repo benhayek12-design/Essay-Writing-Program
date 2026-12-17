@@ -1,0 +1,11 @@
+Essay Writer V19 updates
+
+Completed
+- New title pages start after five blank lines. The app asks for the title-page date on launch and suggests today’s date.
+- DOCX import retains paragraph alignment, bold and italic runs, heading levels, intentional blank paragraphs, and explicit page breaks across the writing and export modes.
+- A plain References label keeps its source formatting. The word itself, citations, and URLs do not create headings or forced breaks.
+- Text review runs automatically. Clear single-character mistakes are repaired against the supplied text. Ambiguous edits pause for review.
+- Sitting completion now handles Windows paths without interrupting the event loop. Resuming opens the selected draft and continues from the last verified checkpoint.
+- Diagnostics and Word Experiment are grouped together under Tools.
+
+For pending verification, see Tasks in ../README.md.
