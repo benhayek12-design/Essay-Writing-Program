@@ -1,0 +1,244 @@
+diff --git a/Essay_Writer_V19.py b/Essay_Writer_V19.py
+index 035b8fb..48baa1c 100644
+--- a/Essay_Writer_V19.py
++++ b/Essay_Writer_V19.py
+@@ -4972,6 +4972,9 @@ class EssayWriter:
+         subtitle.pack(anchor='w')
+         self.header_sequence = 0
+         self.game_window = None
++        self.word_exporting = False
++        self.word_lab = False
++        root.bind('<Destroy>', self.close_games, add='+')
+         root.bind('<Button-1>', lambda event: self.check_header_sequence(event, heading, subtitle), add='+')
+ 
+         footer = ttk.Frame(root, padding=(18, 8, 18, 13))
+@@ -5097,19 +5100,24 @@ class EssayWriter:
+         self.header_sequence += 1
+         if self.header_sequence == 4:
+             self.header_sequence = 0
+-            if self.game_window is not None and self.game_window.winfo_exists():
+-                self.game_window.deiconify()
+-                self.game_window.lift()
++            if self.game_window is not None and self.game_window.alive():
++                self.game_window.show()
+                 return
+             try:
+                 from extras.game_menu import open_menu
+-            except ModuleNotFoundError as exc:
+-                if exc.name not in ('extras', 'extras.game_menu'):
+-                    raise
+-                messagebox.showinfo('Games', 'Copy the extras folder beside Essay Writer to open the games menu.',
+-                                    parent=self.root)
+-                return
+-            self.game_window = open_menu(self.root)
++                self.game_window = open_menu()
++                self.report_word_activity()
++            except (ImportError, OSError, ValueError) as exc:
++                self.status.set(f'Could not open Games. Check the extras folder. {exc}')
++
++    def report_word_activity(self):
++        if self.game_window is not None:
++            self.game_window.report(self.running or self.preview_pending or self.word_lab or self.word_exporting)
++
++    def close_games(self, event):
++        if event.widget is self.root and self.game_window is not None:
++            self.game_window.close()
++            self.game_window = None
+ 
+     def unlock_tools_tab(self, _event=None):
+         if self.tools_unlock_presses < 3:
+@@ -5651,6 +5659,8 @@ class EssayWriter:
+         if os.name != 'nt':
+             messagebox.showinfo('Word unavailable', 'Opening in desktop Microsoft Word requires Windows.')
+             return
++        self.word_exporting = True
++        self.report_word_activity()
+         try:
+             from win32com.client import Dispatch
+             word = Dispatch('Word.Application')
+@@ -5664,6 +5674,9 @@ class EssayWriter:
+             document.Activate()
+         except Exception as exc:
+             messagebox.showerror('Could not open in Word', str(exc))
++        finally:
++            self.word_exporting = False
++            self.report_word_activity()
+ 
+     def export_diagnostics(self):
+         report = self.diagnostics_report
+@@ -5804,6 +5817,8 @@ class EssayWriter:
+         self.start_button.configure(state='disabled')
+         self.resume_saved_button.configure(state='disabled')
+         powerpoint = Path(source_path).suffix.lower() == '.pptx'
++        self.word_lab = not powerpoint
++        self.report_word_activity()
+         self.lab_status.set('Opening the presentation in PowerPoint…' if powerpoint else 'Opening your document in Word…')
+         worker = run_powerpoint_experiment if powerpoint else run_original_word_experiment
+         threading.Thread(target=worker,
+@@ -5818,6 +5833,8 @@ class EssayWriter:
+ 
+     def finish_lab(self):
+         self.lab_running = False
++        self.word_lab = False
++        self.report_word_activity()
+         self.lab_progress_started = None
+         self.lab_copy_button.configure(state='normal' if not self.running else 'disabled')
+         self.lab_stop_button.configure(state='disabled')
+@@ -6168,10 +6185,12 @@ class EssayWriter:
+             self.save_preferences()
+             self.status.set('Building preview…')
+             self.preview_pending = True
++            self.report_word_activity()
+             self.preview_button.configure(state='disabled')
+             threading.Thread(target=build_preview, args=(info, blocks, self.events), daemon=True).start()
+         except Exception as exc:
+             self.preview_pending = False
++            self.report_word_activity()
+             self.preview_button.configure(state='normal')
+             messagebox.showerror('Preview error', str(exc))
+ 
+@@ -6186,6 +6205,8 @@ class EssayWriter:
+             return
+         self.save_preferences()
+         self.save_draft()  # The essay can be recovered if Word crashes later.
++        self.word_exporting = True
++        self.report_word_activity()
+         try:
+             _, publication = export_document(path, info, blocks)
+             path = str(publication.path)
+@@ -6204,9 +6225,13 @@ class EssayWriter:
+                 os.startfile(path)
+         except Exception as exc:
+             messagebox.showerror('Could not save Word document', str(exc))
++        finally:
++            self.word_exporting = False
++            self.report_word_activity()
+ 
+     def set_running(self, value):
+         self.running = value
++        self.report_word_activity()
+         if hasattr(self, 'lab_copy_button'):
+             self.lab_copy_button.configure(state='disabled' if value or self.lab_running else 'normal')
+         self.start_button.configure(state='disabled' if value else 'normal')
+@@ -6421,6 +6446,11 @@ class EssayWriter:
+ 
+     def poll(self):
+         try:
++            if self.game_window is not None and not self.game_window.alive():
++                if self.game_window.failed:
++                    self.status.set('Games closed unexpectedly. You can reopen them.')
++                self.game_window.close()
++                self.game_window = None
+             while True:
+                 event = self.events.get_nowait()
+                 kind = event[0]
+@@ -6430,6 +6460,7 @@ class EssayWriter:
+                         continue
+                     _, path, notes = event
+                     self.preview_pending = False
++                    self.report_word_activity()
+                     self.preview_button.configure(state='normal')
+                     try:
+                         if os.name == 'nt':
+@@ -6444,6 +6475,7 @@ class EssayWriter:
+                         messagebox.showerror('Preview could not open', f'{exc}\n\nPreview saved at {path}')
+                 elif kind == 'preview_error':
+                     self.preview_pending = False
++                    self.report_word_activity()
+                     if not self.running:
+                         self.preview_button.configure(state='normal')
+                     self.status.set('Preview could not be created.')
+diff --git a/extras/game_menu.py b/extras/game_menu.py
+index bc799cf..f0fa2cf 100644
+--- a/extras/game_menu.py
++++ b/extras/game_menu.py
+@@ -1,13 +1,40 @@
+-"""Optional games window, opened from the Windows header."""
++"""Lazy parent-side control. No game UI or save data belongs in Essay Writer."""
++from pathlib import Path
++import subprocess
++import sys
+ 
+-import tkinter as tk
+-from tkinter import ttk
++from .games.channel import Channel
+ 
+ 
+-def open_menu(parent):
+-    window = tk.Toplevel(parent)
+-    window.title('Games')
+-    window.resizable(False, False)
++class GameProcess:
++    def __init__(self):
++        self.channel = Channel()
++        try:
++            # Skip site hooks (including pywin32.pth) and external Python paths.
++            self.process = subprocess.Popen(
++                [sys.executable, '-E', '-S', '-B', '-m', 'extras.games.launcher', self.channel.name],
++                cwd=Path(__file__).resolve().parents[1],
++                creationflags=subprocess.CREATE_NO_WINDOW)
++        except Exception:
++            self.channel.shutdown()
++            raise
+ 
+-    ttk.Label(window, text='No games installed.', padding=22).pack()
+-    return window
++    def alive(self):
++        return self.process.poll() is None
++
++    @property
++    def failed(self):
++        return bool(self.process.returncode)
++
++    def report(self, busy):
++        self.channel.report(busy)
++
++    def show(self):
++        self.channel.show()
++
++    def close(self):
++        self.channel.shutdown()
++
++
++def open_menu():
++    return GameProcess()
+diff --git a/tests/test_games.py b/tests/test_games.py
+index a56bb4f..0d5cb25 100644
+--- a/tests/test_games.py
++++ b/tests/test_games.py
+@@ -16,6 +16,7 @@ class GamesTests(unittest.TestCase):
+         app = object.__new__(writer.EssayWriter)
+         app.root, app.tabs = Mock(), Mock()
+         app.game_window = None
++        app.running = app.preview_pending = app.word_lab = app.word_exporting = False
+         app.header_sequence = 0
+         font = Mock()
+         font.measure.side_effect = lambda text: sum(5 if c in 'ilt' else 9 for c in text)
+@@ -40,15 +41,20 @@ class GamesTests(unittest.TestCase):
+             launch.assert_not_called()
+             for args in sequence * 2:
+                 click(*args)
+-            launch.assert_called_once_with(app.root)
+-            launch.return_value.lift.assert_called_once()
++            launch.assert_called_once_with()
++            launch.return_value.show.assert_called_once()
++            launch.return_value.report.assert_called_once_with(False)
+             self.assertEqual(app.header_sequence, 0)
+ 
+-    def test_empty_menu_opens(self):
+-        with patch.object(game_menu, 'tk') as tk, patch.object(game_menu, 'ttk') as ttk:
+-            window = game_menu.open_menu(Mock())
+-            window.title.assert_called_once_with('Games')
+-            ttk.Label.assert_called_once_with(window, text='No games installed.', padding=22)
++    def test_exit_only_closes_games_when_root_is_destroyed(self):
++        app = object.__new__(writer.EssayWriter)
++        app.root = Mock()
++        controller = app.game_window = Mock()
++        app.close_games(SimpleNamespace(widget=Mock()))
++        controller.close.assert_not_called()
++        app.close_games(SimpleNamespace(widget=app.root))
++        controller.close.assert_called_once_with()
++        self.assertIsNone(app.game_window)
+ 
+ 
+ if __name__ == '__main__':

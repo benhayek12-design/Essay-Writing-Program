@@ -16,6 +16,7 @@ class GamesTests(unittest.TestCase):
         app = object.__new__(writer.EssayWriter)
         app.root, app.tabs = Mock(), Mock()
         app.game_window = None
+        app.running = app.preview_pending = app.word_lab = app.word_exporting = False
         app.header_sequence = 0
         font = Mock()
         font.measure.side_effect = lambda text: sum(5 if c in 'ilt' else 9 for c in text)
@@ -40,15 +41,20 @@ class GamesTests(unittest.TestCase):
             launch.assert_not_called()
             for args in sequence * 2:
                 click(*args)
-            launch.assert_called_once_with(app.root)
-            launch.return_value.lift.assert_called_once()
+            launch.assert_called_once_with()
+            launch.return_value.show.assert_called_once()
+            launch.return_value.report.assert_called_once_with(False)
             self.assertEqual(app.header_sequence, 0)
 
-    def test_empty_menu_opens(self):
-        with patch.object(game_menu, 'tk') as tk, patch.object(game_menu, 'ttk') as ttk:
-            window = game_menu.open_menu(Mock())
-            window.title.assert_called_once_with('Games')
-            ttk.Label.assert_called_once_with(window, text='No games installed.', padding=22)
+    def test_exit_only_closes_games_when_root_is_destroyed(self):
+        app = object.__new__(writer.EssayWriter)
+        app.root = Mock()
+        controller = app.game_window = Mock()
+        app.close_games(SimpleNamespace(widget=Mock()))
+        controller.close.assert_not_called()
+        app.close_games(SimpleNamespace(widget=app.root))
+        controller.close.assert_called_once_with()
+        self.assertIsNone(app.game_window)
 
 
 if __name__ == '__main__':
