@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import colorchooser, ttk
 
 from ..base_game import BaseGame
+from ..shared import theme
 from . import BACKGROUND_CHOICES, CUSTOM_LIMIT
 from .canvas_model import SIDE
 from .commissions import PALETTE
@@ -34,7 +35,7 @@ class Game(BaseGame):
     def build(self, parent):
         self.studio = Studio(self.progress, self.host.settings[self.key])
         self.grid = self.studio.grid
-        self.cell = max(10, min(16, (parent.winfo_screenheight() - 310) // SIDE))
+        self.cell = max(10, min(theme.px(parent, 16), (parent.winfo_screenheight() - theme.px(parent, 310)) // SIDE))
         self.sidebar_width = max(260, parent.winfo_pixels('2.6i'))
         self.tool = tk.StringVar(value='Pencil')
         self.color = PALETTE['Ink']
@@ -46,10 +47,10 @@ class Game(BaseGame):
         tools = ttk.Frame(board)
         tools.pack(fill='x', pady=(0, 8))
         for name in ('Pencil', 'Eraser', 'Fill'):
-            ttk.Radiobutton(tools, text=name, variable=self.tool, value=name).pack(side='left', padx=(0, 6))
-        self.redo_button = ttk.Button(tools, text='Redo', width=6, command=lambda: self.history(True))
+            theme.Choice(tools, text=name, variable=self.tool, value=name).pack(side='left', padx=(0, 6))
+        self.redo_button = theme.Button(tools, text='Redo', width=6, command=lambda: self.history(True))
         self.redo_button.pack(side='right')
-        self.undo_button = ttk.Button(tools, text='Undo', width=6, command=lambda: self.history(False))
+        self.undo_button = theme.Button(tools, text='Undo', width=6, command=lambda: self.history(False))
         self.undo_button.pack(side='right', padx=4)
 
         size = self.cell * SIDE
@@ -77,7 +78,7 @@ class Game(BaseGame):
         palette.pack(fill='x', pady=(0, 3))
         self.active = ttk.Label(palette, font=('Segoe UI', 10, 'bold'))
         self.active.pack(side='left')
-        self.custom_button = ttk.Button(palette, text='Custom color…', command=self.pick_color)
+        self.custom_button = theme.Button(palette, text='Custom color…', symbol='pencil', command=self.pick_color)
         self.custom_button.pack(side='right')
         swatches = ttk.Frame(sidebar)
         swatches.pack(fill='x')
@@ -88,14 +89,13 @@ class Game(BaseGame):
             swatches.columnconfigure(column, weight=1, uniform='swatch')
             r, g, b = bytes.fromhex(color[1:])
             ink = '#FFFFFF' if 299*r + 587*g + 114*b < 135000 else '#0B1928'
-            button = tk.Button(swatches, text=name, bg=color, fg=ink, activebackground=color,
-                               activeforeground=ink, relief='flat', bd=2, font=('Segoe UI', 9, 'bold'),
-                               cursor='hand2', pady=1, command=lambda name=name: self.select_color(name))
+            button = theme.Button(swatches, text=name, bg=color, fg=ink, height=26, small=True,
+                                  command=lambda name=name: self.select_color(name))
             button.grid(row=i // 4 % 4, column=column, sticky='ew', padx=1, pady=1)
             self.swatches[name] = button
         self.recent = []
         for i in range(CUSTOM_LIMIT):
-            button = tk.Button(swatches, relief='flat', bd=2, pady=0,
+            button = theme.Button(swatches, height=24, small=True,
                                command=lambda i=i: self.use_custom(self.studio.custom_colors[i]))
             button.grid(row=4, column=i, sticky='ew', padx=1, pady=(5, 1))
             self.recent.append(button)
@@ -108,23 +108,23 @@ class Game(BaseGame):
         self.background = tk.StringVar(value=self.studio.png_background)
         self.background_buttons = {}
         for value in BACKGROUND_CHOICES:
-            button = ttk.Radiobutton(export, text=value.title(), value=value,
+            button = theme.Choice(export, text=value.title(), value=value,
                                      variable=self.background, command=self.set_background)
             button.pack(side='left', padx=(12, 0))
             self.background_buttons[value] = button
-        self.finish_button = ttk.Button(sidebar, command=self.finish)
+        self.finish_button = theme.Button(sidebar, kind='coral', command=self.finish)
         self.finish_button.pack(fill='x', pady=4)
         actions = ttk.Frame(sidebar)
         actions.pack(fill='x')
-        ttk.Button(actions, text='Projects', command=self.choose).pack(side='left', fill='x', expand=True)
-        ttk.Button(actions, text='Drawings folder', command=self.open_folder).pack(
+        theme.Button(actions, text='Projects', command=self.choose).pack(side='left', fill='x', expand=True)
+        theme.Button(actions, text='Drawings folder', command=self.open_folder).pack(
             side='left', fill='x', expand=True, padx=(6, 0))
 
     def choose(self):
         self.pause()
         self.mode = 'ready'
-        self.status.set(f'Choose a project, then click Start.     •     {self.progress.wallet.coins} coins')
-        self.action.configure(text='Start', command=self.start)
+        self.status.set(f'Choose a project, then click Start.')
+        self.action.configure(text='Start', command=self.start, symbol='play')
         self.projects = show_projects(self)
 
     def help(self):
@@ -171,10 +171,9 @@ class Game(BaseGame):
         colors = self.studio.custom_colors
         for i, button in enumerate(self.recent):
             if i < len(colors):
-                button.configure(state='normal', bg=colors[i], activebackground=colors[i],
-                                 text='', cursor='hand2')
+                button.configure(state='normal', bg=colors[i], text='')
             else:
-                button.configure(state='disabled', bg='#E1E7ED', text='·', cursor='')
+                button.configure(state='disabled', bg='#E1E7ED', text='·')
 
     def use_custom(self, value):
         color = self.studio.remember_color(value)
@@ -221,7 +220,7 @@ class Game(BaseGame):
     def refresh(self):
         brief = self.studio.brief
         painted = len(self.grid.pixels) - self.grid.pixels.count(None)
-        self.status.set(f'32 × 32     •     {painted} cells painted     •     {self.progress.wallet.coins} coins')
+        self.status.set(f'32 × 32     •     {painted} cells painted')
         self.undo_button.configure(state='normal' if self.grid.undo_steps else 'disabled')
         self.redo_button.configure(state='normal' if self.grid.redo_steps else 'disabled')
         self.heading.configure(text=brief.title if brief else 'Free draw')
@@ -259,7 +258,7 @@ class Game(BaseGame):
         self.render(changed)
         self.refresh()
         earned = f'Earned {reward} coins.  ' if self.studio.brief else ''
-        self.status.set(f'{earned}Saved {key[:8]}… to Drawings.     •     {self.progress.wallet.coins} coins')
+        self.status.set(f'{earned}Saved {key[:8]}… to Drawings.')
 
     def open_folder(self):
         if self.running:

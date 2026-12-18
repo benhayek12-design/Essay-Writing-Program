@@ -5,6 +5,7 @@ import random
 from . import LOCATIONS, validate_state
 from .collection import record, settle
 from .fish_data import Waters
+from .tackle_box import TackleBox
 
 
 class Fishing:
@@ -15,6 +16,7 @@ class Fishing:
         self.waters = Waters(settings)
         self.state = progress.games.setdefault('deep_catch', {})
         validate_state(self.state)
+        self.kit = TackleBox(self)
         self.log = self.state.setdefault('log', {})
         self.state.setdefault('location', 'dock')
         self.state.setdefault('clock', 0.0)
@@ -74,7 +76,8 @@ class Fishing:
 
     @property
     def target(self):
-        return self.config['difficulty'][self.line['rarity']]['reel_seconds']
+        base = self.config['difficulty'][self.line['rarity']]['reel_seconds']
+        return base * self.kit.effect('reel', 'time_percent', 100) / 100
 
     def travel(self, place):
         if place not in LOCATIONS or self.phase != 'idle':
@@ -106,22 +109,28 @@ class Fishing:
         self.message = (f"Sold {fish['species']} for {fish['value']} coins." if sell else
                         f"Kept {fish['species']} for Harbor Town.")
 
+    def advance_clock(self, seconds):
+        days, self.state['clock'] = divmod(self.clock + seconds, self.day)
+        if days:
+            self.kit.next_day(int(days))
+
     def tick(self, seconds, held):
         if seconds <= 0:
             return
         if self.phase == 'waiting':
             waited = min(seconds, self.line['wait'])
-            self.state['clock'] = (self.clock + waited) % self.day
+            self.advance_clock(waited)
             self.line['wait'] -= waited
             seconds -= waited
             if self.line['wait'] > 0:
                 return
             # The instant of the bite determines availability, even across sunset.
-            tier, fish = self.waters.bite(self.location, self.period, self.rng, self.weather)
+            tier, fish = self.waters.bite(self.location, self.period, self.rng, self.weather, self.kit.equipped)
             self.state['round'] = dict(phase='fight', rarity=tier, fish=fish,
                                        spot=self.line.get('spot', 1),
+                                       saves=self.kit.effect('line', 'snap_saves', 0),
                                        tension=(self.low + self.high) / 2, elapsed=0.0, reeled=0.0)
-        self.state['clock'] = (self.clock + seconds) % self.day
+        self.advance_clock(seconds)
         if self.phase == 'fight':
             self._reel(seconds, held)
 
@@ -137,6 +146,8 @@ class Fishing:
             return
 
         rate = cfg['hold_per_second'] if held else -cfg['release_per_second']
+        if held:
+            rate *= self.kit.effect('drag', 'rise_percent', 100) / 100
         omega = math.tau / cfg['tug_period_seconds']
         # Integrate the fish's periodic pull instead of adding a fixed amount per frame.
         tug = level['tug_per_second'] * (math.cos(start * omega) - math.cos(end * omega)) / omega
@@ -152,6 +163,10 @@ class Fishing:
             best = record(self.log, fish)
             self.state['round'] = dict(phase='caught', fish=fish, new_record=best,
                                        spot=line.get('spot', 1))
+            self.kit.settle(self.line)
+        elif after >= 100 and line.get('saves', 0):
+            line['saves'] -= 1
+            line['tension'] = self.high
         elif after >= 100 or after <= 0:
             self.snapped = after >= 100
             self.message = 'Line snapped. Release earlier.' if after >= 100 else 'Fish escaped. Hold Space sooner.'

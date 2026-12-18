@@ -12,9 +12,14 @@ from extras.games.deep_catch.fishing import Fishing
 from extras.games.shared.save_manager import Progress
 
 
-def session(settings, location, seed, miss_chance):
+def session(settings, location, seed, miss_chance, upgraded=False):
     player = random.Random(100000 + seed)
-    game = Fishing(Progress(), settings, random.Random(seed))
+    cost = sum(item['cost'] for item in settings['rod'].values()) if upgraded else 0
+    game = Fishing(Progress(cost), settings, random.Random(seed))
+    if upgraded:
+        for key in settings['rod']:
+            if not game.kit.purchase('rod', key):
+                raise AssertionError('Could not fit all upgrades')
     game.travel(location)
     remaining = 600
     sold = 0
@@ -44,10 +49,12 @@ def session(settings, location, seed, miss_chance):
 if __name__ == '__main__':
     config = json.loads((ROOT / 'extras/games/settings.json').read_text())
     print('First commissions:', sum(config['pixel_studio']['rewards'].values()))
-    for misses in (0.2, 0):
+    for upgraded in (False, True):
+        misses = 0.2
+        print('Fully upgraded' if upgraded else 'Standard rod')
         returns = []
         for place in LOCATIONS:
-            trials = [session(config['deep_catch'], place, i, misses) for i in range(300)]
+            trials = [session(config['deep_catch'], place, i, misses, upgraded) for i in range(300)]
             caught, coins = zip(*trials)
             returns.extend(coins)
             print(place, 'miss rate', misses, 'sold', round(mean(caught), 2), 'coins', round(mean(coins), 2))

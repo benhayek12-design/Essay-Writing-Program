@@ -1,7 +1,7 @@
 """Retained Tk canvas scenery. Only moving elements change between frames."""
 import random
-import tkinter as tk
 
+from ..shared import theme
 from . import LOCATIONS
 from .conditions import Conditions
 from .tackle import SPOTS, SURFACE, Tackle
@@ -12,12 +12,11 @@ INK = '#10283F'
 ACCENTS = {'common': '#85E2DE', 'uncommon': '#A5E672', 'rare': '#D4AEFF', 'legendary': '#FFCC60'}
 
 
-class Scene(tk.Canvas):
+class Scene(theme.Drawing):
     def __init__(self, parent):
         super().__init__(parent, width=WIDTH, height=HEIGHT, highlightthickness=0, bg=INK, cursor='crosshair')
         self.background = self.caption = self.catch = None
         self.effect = None
-        self.next_frame = 0
 
     def box(self, x, y, w, h, color, tag=''):
         return self.create_rectangle(x, y, x + w, y + h, width=0, fill=color, tags=tag)
@@ -108,8 +107,7 @@ class Scene(tk.Canvas):
                          font=('Segoe UI', 9, 'bold'))
 
     def show_catch(self, fish, tier, best):
-        self.box(130, 35, 280, 155, INK, 'catch')
-        self.box(130, 35, 280, 4, ACCENTS[tier], 'catch')
+        theme.rounded(self, 130, 35, 410, 190, 20, INK, tags='catch', outline=ACCENTS[tier], width=3)
         banner = tier.upper() + ('    •    New record!' if best else '')
         self.create_text(270, 56, text=banner, font=('Segoe UI', 10, 'bold'),
                          fill=ACCENTS[tier], tags='catch')
@@ -134,15 +132,10 @@ class Scene(tk.Canvas):
     def draw(self, game, seconds, force=False):
         changed = (self.background != (game.location, game.period)
                    or self.conditions.weather != game.weather)
-        if not force and not changed and seconds < self.next_frame:
-            return False
         if changed:
             self.landscape(game)
-        rules = game.config['animation']
-        rate = min(30, rules['fight_fps']) if game.phase == 'fight' else min(15, rules['ambient_fps'])
-        self.next_frame = seconds + 1/rate
         caption = f'{LOCATIONS[game.location]}   {game.time_text}   {game.period.title()}'
-        if caption != self.caption:
+        if caption != self.caption and (force or seconds >= self.conditions.next_drift):
             self.itemconfigure(self.label, text=caption)
             self.caption = caption
         self.conditions.drift(game, seconds)

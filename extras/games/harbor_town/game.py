@@ -4,6 +4,7 @@ import time
 from tkinter import ttk
 
 from ..base_game import BaseGame
+from ..shared import theme
 from .economy import Town
 from .stock import Stock
 from .wharf import INK, TEAL, WIDTH, Wharf
@@ -42,37 +43,37 @@ class Game(BaseGame):
         self.wharf.pack(pady=(0, 6))
         holder = ttk.Frame(parent)
         holder.pack(fill='x')
-        holder.rowconfigure(0, minsize=216)
-        holder.columnconfigure(0, minsize=WIDTH, weight=1)
+        holder.rowconfigure(0, minsize=theme.px(parent, 216))
+        holder.columnconfigure(0, minsize=theme.px(parent, WIDTH), weight=1)
         self.body = ttk.Frame(holder)
         self.body.grid(sticky='nsew')
         self.manage = ttk.Frame(self.body, padding=(8, 5))
         self.manage.pack(side='left', fill='both', expand=True)
         self.title = ttk.Label(self.manage, font=('Segoe UI', 12, 'bold'), foreground=INK)
         self.title.pack(anchor='w')
-        self.about = ttk.Label(self.manage, wraplength=332, justify='left')
+        self.about = ttk.Label(self.manage, wraplength=theme.px(parent, 332), justify='left')
         self.about.pack(anchor='w', pady=3)
-        self.unlock = ttk.Button(self.manage, command=self.open_building)
+        self.unlock = theme.Button(self.manage, kind='coral', command=self.open_building)
         self.controls = ttk.Frame(self.manage)
         pricing = ttk.Frame(self.controls)
         pricing.pack(fill='x')
-        self.minus = ttk.Button(pricing, text='−', width=3, command=lambda: self.adjust(-1))
+        self.minus = theme.Button(pricing, text='−', width=3, command=lambda: self.adjust(-1))
         self.minus.pack(side='left')
         self.price = ttk.Label(pricing, width=10, anchor='center', foreground=TEAL)
         self.price.pack(side='left')
-        self.plus = ttk.Button(pricing, text='+', width=3, command=lambda: self.adjust(1))
+        self.plus = theme.Button(pricing, text='+', width=3, command=lambda: self.adjust(1))
         self.plus.pack(side='left')
         self.traffic = ttk.Label(pricing)
         self.traffic.pack(side='right')
         self.purchases = {}
         for group in ('staff', 'upgrades'):
-            button = ttk.Button(self.controls, command=lambda group=group: self.improve(group))
+            button = theme.Button(self.controls, command=lambda group=group: self.improve(group))
             button.pack(fill='x', pady=(5, 0))
             self.purchases[group] = button
         self.levels = ttk.Label(self.controls, foreground=TEAL)
         self.levels.pack(anchor='w', pady=4)
         self.stock = Stock(self.body, self)
-        self.locked = ttk.Label(self.body, anchor='center', wraplength=380, foreground=TEAL)
+        self.locked = ttk.Label(self.body, anchor='center', wraplength=theme.px(parent, 380), foreground=TEAL)
         self.feedback = ttk.Label(parent, foreground=TEAL, anchor='center')
         self.feedback.pack(fill='x')
 
@@ -130,7 +131,7 @@ class Game(BaseGame):
         coins = town.wallet.coins
         if self.running:
             minutes, seconds = divmod(town.state['seconds'], 60)
-            self.status.set(f"{coins:,} coins      •      Shift {minutes:02}:{seconds:02}   +{town.state['earned']:,}"
+            self.status.set(f"Shift {minutes:02}:{seconds:02}   +{town.state['earned']:,}"
                             f"      •      Town earns {sum(map(town.rate, town.venues)):,.0f} / 10 min")
         plan = town.plans[self.name]
         if self.name not in town.venues:

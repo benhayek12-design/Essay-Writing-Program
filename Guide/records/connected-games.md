@@ -201,3 +201,41 @@ Windows desktop, Python 3.15, December 18, 2026. The focused commands under Veri
 | Mean | 1.158 | 53.29 | 14.128 | 38.35 | — |
 
 The first three runs averaged 18.558% for Games. The final version updates the meter with the scene, reduces the number of moving objects, and targets six ambient, twelve fight and four distant scenery updates per second. The simulation still samples reeling up to 30 times per second. No Word task ran during measurements. Harbor Town's Part B changes and Phase 5 remain pending.
+
+## Harbor map, coastal theme and Deep Catch progression
+
+The [harbor map](../../extras/games/harbor_map.py) opens games through the existing registry. Select the pier, studio or town, or tab to a sign and press Enter. The [games theme](../../extras/games/shared/theme.py) draws controls in the child process. Each game shares the map button, coin total and mute preference. The default fade is 180 ms and the coin bounce is 280 ms. These are adjustable under `interface` in [settings.json](../../extras/games/settings.json). The main application, launcher bridge and Mac edition are unchanged.
+
+Choose **Bait & rods** between casts. Buy bait once, then equip or remove it for free. The [shop](../../extras/games/deep_catch/outfitters.py) shows the resulting rarity odds in the current waters and weather. **Legendary hunt** cycles through the two clues in the collection. Open **Journal** to reread the ten notes in order. Shopping and reading pause fishing. Use Start or Resume to return.
+
+- Under `deep_catch.bait`, each item's `points` moves that many percentage points from `donor` to `target` when the target lives there. The four baits favor common, uncommon, rare and legendary fish respectively.
+- Under `deep_catch.rod`, the three permanent upgrades cost 1,400 coins together. The braided line saves one snap per cast. The drag reduces tension rise by 20% and the reel reduces required time in the green zone by 25%.
+- Under `deep_catch.treasure`, a landed fish can bring one additional find. The default chances are 5% for a bottle, 2% for a chest and 3% for a boot. Each of the first ten bottles unlocks another note. The [tackle box](../../extras/games/deep_catch/tackle_box.py) awards coins once on landing and preserves the pending fish for Keep or Sell.
+- Under `deep_catch.daily`, each task specifies weather at landing, required catches and a one-time reward. Tasks rotate at 06:00 on the ten-minute game clock. Pauses and time outside the game do not advance the challenge.
+- Under `deep_catch.animation`, the targets are 12 ambient and 24 fight frames per second. The single game timer compensates for Windows timer jitter. The existing upper bounds on individual frame rates remain 15 and 30 respectively. Faster timer resolution is requested only during active fishing and released on pause or exit.
+
+### Verification of the harbor map and tackle
+
+Windows desktop, Python 3.15, December 18, 2026. The focused commands under Verification passed 121 checks with no skips in isolated storage. [Tackle tests](../../tests/games/test_tackle_box.py) enumerate every bait across locations, weather, time periods and all 100 rarity rolls. They cover buying all gear from zero, landing both legends, finding each treasure and all ten notes, daily reset, pending catches and legacy progress. [Map tests](../../tests/games/test_harbor_map.py) exercise the landmarks, button states, shared controls, timing, journal and device coordinates. [Launcher tests](../../tests/games/test_launcher.py) compare the editor's window dimensions, title, theme, colors, fonts and top-level widget classes before launch, while Games is open and after a forced child crash.
+
+A separate temporary save made with the game sources from `55c9d82` retained every existing field after opening all three models and saving with this revision. Only the new tackle data was added. This covered the wallet, sound setting, artwork, draft, inventory, aquarium, staff, upgrades, log and a pending fish. The simulated 150% and 200% Tk checks covered screen sizes, button labels and selecting art in the gallery. The physical display was 1152 × 720 at 96 DPI. No physical high-DPI display or live Word task was tested for this update.
+
+[Harbor map](harbor-screens/map.png) · [Pixel Studio](harbor-screens/studio.png) · [Deep Catch](harbor-screens/fishing.png) · [Pier outfitters](harbor-screens/outfitters.png) · [Harbor Town](harbor-screens/town.png). Captures use temporary sample progress and a drawing created for this check.
+
+`python -B -S tests/games/estimate_fishing.py` simulated 300 ten-minute sessions per location and rod setup. Each session starts at dawn, uses standard casts without purchased bait or jump targeting, misses 20% of attempts on average and allows two seconds between attempts. The amounts include sales, salvage and the first daily challenge. The one-time rod purchases occur before measurement.
+
+| Rod | Dock | Reef | Deep water | Equal mix, coins per 10 minutes |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 986.25 | 1,128.87 | 1,228.93 | 1,114.68 |
+| All three upgrades | 1,058.85 | 1,219.32 | 1,327.78 | 1,201.98 |
+
+`python -B tests/games/measure_deep_catch.py --storm` ran three paired 30-second trials. The main program was idle while a separate muted games process repeatedly cast, reeled and sold on the dock in night rain. The driver maintained focus and checked conditions throughout. CPU is a percentage of one logical core. Memory is mean working set sampled every 250 ms.
+
+| Trial | Essay CPU % | Essay MiB | Games CPU % | Games MiB | Ambient FPS | Fight FPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.293 | 53.44 | 19.552 | 39.81 | 11.98 | 23.92 |
+| 2 | 0.827 | 53.44 | 21.391 | 39.49 | 11.95 | 23.93 |
+| 3 | 0.934 | 53.46 | 21.794 | 39.78 | 11.91 | 23.91 |
+| Mean | 1.018 | 53.44 | 20.912 | 39.69 | 11.95 | 23.92 |
+
+The higher animation rates increased average games CPU use from 14.13% to 20.91% of one core in this workload, within the new 25% budget. Harbor Town received the shared interface and display scaling changes only. Its Part B gameplay and Phase 5 remain pending.

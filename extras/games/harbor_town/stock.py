@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from ..shared import theme
 from .samples import PRINTS
 from .wharf import INK, TEAL, fish
 
@@ -18,28 +19,28 @@ class Stock(ttk.Frame):
         self.placed = False
         header = ttk.Frame(self)
         header.pack(fill='x')
-        self.available = ttk.Button(header, command=lambda: self.show(False))
+        self.available = theme.Button(header, command=lambda: self.show(False))
         self.available.pack(side='left')
-        self.here = ttk.Button(header, command=lambda: self.show(True))
+        self.here = theme.Button(header, command=lambda: self.show(True))
         self.here.pack(side='left', padx=3)
-        self.shop = ttk.Button(header, command=self.purchase)
+        self.shop = theme.Button(header, kind='sand', command=self.purchase)
         self.shop.pack(side='right')
         body = ttk.Frame(self)
         body.pack(fill='x', pady=5)
         self.listing = tk.Listbox(body, width=21, height=6, font=('Segoe UI', 9),
                                   activestyle='none', borderwidth=0, highlightthickness=0,
-                                  selectbackground=TEAL, fg=INK, exportselection=False)
+                                  bg='#F6F0E4', selectbackground=TEAL, fg=INK, exportselection=False)
         self.listing.pack(side='left', fill='y')
         bar = ttk.Scrollbar(body, command=self.listing.yview)
         bar.pack(side='left', fill='y')
         self.listing.configure(yscrollcommand=bar.set)
         self.listing.bind('<<ListboxSelect>>', self.preview)
-        self.preview_area = tk.Canvas(body, width=292, height=112, bg=INK, highlightthickness=0)
+        self.preview_area = theme.Drawing(body, width=292, height=112, bg=INK, highlightthickness=0)
         self.preview_area.pack(side='right', padx=(6, 0))
         self.preview_area.bind('<Button-1>', self.pick_art)
         self.details = ttk.Label(self, foreground=INK)
         self.details.pack(anchor='w')
-        self.move = ttk.Button(self, command=self.transfer)
+        self.move = theme.Button(self, kind='primary', command=self.transfer)
         self.move.pack(fill='x', pady=(5, 0))
 
     def selected(self):
@@ -112,18 +113,20 @@ class Stock(ttk.Frame):
             self.game.changed('Returned to inventory.' if returning else 'Stock updated.')
 
     def pick_art(self, event):
-        if self.art and self.game.running and event.x >= 82 and event.y >= 2:
-            index = ((event.y-2)//36)*6 + (event.x-82)//35
+        x, y = event.x / self.preview_area.factor, event.y / self.preview_area.factor
+        if self.art and self.game.running and x >= 82 and y >= 2:
+            index = int((y-2)//36)*6 + int((x-82)//35)
             if index < len(self.items):
                 self.show(True, list(self.items)[index])
 
     def picture(self, pixels, x, y, scale=1):
-        image = tk.PhotoImage(master=self, width=32, height=32)
-        rows = ['{' + ' '.join(p or '#faf4e3' for p in pixels[i:i+32]) + '}'
-                for i in range(0, 1024, 32)]
+        # Nearest-neighbor sampling keeps the 32-pixel originals sharp at fractional DPI.
+        size = theme.px(self, 32 * scale)
+        indices = [i * 32 // size for i in range(size)]
+        image = tk.PhotoImage(master=self, width=size, height=size)
+        rows = ['{' + ' '.join(pixels[y*32+x] or '#faf4e3' for x in indices) + '}'
+                for y in indices]
         image.put(' '.join(rows))
-        if scale > 1:
-            image = image.zoom(scale)
         self.images.append(image)
         self.preview_area.create_image(x, y, image=image, anchor='nw')
 

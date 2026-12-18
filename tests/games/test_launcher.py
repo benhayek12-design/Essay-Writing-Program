@@ -179,6 +179,15 @@ launcher.main(sys.argv[1])
         app.include_title_page.set(False)
         root.update()
 
+        def writer_appearance():
+            style = writer.ttk.Style(root)
+            return (root.title(), root.winfo_width(), root.winfo_height(), root.cget('bg'),
+                    style.theme_use(), style.lookup('TButton', 'background'), style.lookup('TLabel', 'font'),
+                    app.essay.cget('background'), app.essay.cget('font'),
+                    tuple(child.winfo_class() for child in root.winfo_children()))
+
+        original = writer_appearance()
+
         def unlock():
             # Exercise the actual header bindings, including the lazy import.
             labels = [widget for frame in root.winfo_children() if isinstance(frame, writer.ttk.Frame)
@@ -220,11 +229,13 @@ launcher.main(sys.argv[1])
         try:
             child = unlock()
             wait_for(visible)
+            self.assertEqual(writer_appearance(), original)
             self.assertIs(unlock(), child)
             child.kill()
             child.wait(timeout=10)
             wait_for(lambda: app.game_window is None)
             self.assertTrue(root.winfo_exists())
+            self.assertEqual(writer_appearance(), original)
             self.assertIn('unexpectedly', app.status.get())
             app.essay.insert('1.0', 'Still responsive')
             self.assertEqual(app.essay.get('1.0', 'end-1c'), 'Still responsive')

@@ -1,9 +1,9 @@
 """A small, static waterfront. Repaint only after a selection or an opening."""
-import tkinter as tk
+from ..shared import theme
 
 
-INK = '#16354a'
-TEAL = '#096c70'
+INK = theme.NAVY
+TEAL = theme.TEAL
 CREAM = '#fff4d5'
 WIDTH = 856
 BAY = WIDTH // 4
@@ -23,12 +23,12 @@ def fish(canvas, x, y, scale, color):
     block(-3, 1, 4, 1, CREAM)
 
 
-class Wharf(tk.Canvas):
+class Wharf(theme.Drawing):
     def __init__(self, parent, select):
         super().__init__(parent, width=WIDTH, height=151, highlightthickness=0,
                          cursor='hand2', bg='#a3deed')
-        self.bind('<Button-1>', lambda event: select(self.names[event.x // BAY])
-                  if 0 <= event.x < WIDTH else None)
+        self.bind('<Button-1>', lambda event: select(self.names[int(event.x/self.factor) // BAY])
+                  if 0 <= event.x < WIDTH*self.factor else None)
 
     def block(self, x, y, w, h, color):
         self.create_rectangle(x, y, x+w, y+h, fill=color, width=0)

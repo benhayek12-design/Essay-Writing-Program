@@ -115,17 +115,18 @@ class FishingWindowTests(unittest.TestCase):
             clock.return_value += 0.032
             game.frame_step()
             self.assertEqual(game.fishing.clock, initial)
-            clock.return_value += 0.003
+            clock.return_value += 0.010
             game.frame_step()
-            self.assertAlmostEqual(game.fishing.clock - initial, 0.035)
+            self.assertAlmostEqual(game.fishing.clock - initial, 0.042)
             game.pause()
             clock.return_value += 500
             game.start()
-            self.assertAlmostEqual(game.fishing.clock - initial, 0.035)
+            self.assertAlmostEqual(game.fishing.clock - initial, 0.042)
             self.assertFalse(game.held)
             self.assertTrue(all(call.args[0] > 0 for call in later.call_args_list))
 
     def test_collection_sell_keep_and_round_trip(self):
+        bonuses = 0
         for sell in (True, False):
             self.hook()
             game = self.game
@@ -134,6 +135,7 @@ class FishingWindowTests(unittest.TestCase):
             game.frame_step()
             self.assertEqual(game.fishing.phase, 'caught')
             fish = game.fishing.line['fish']
+            bonuses += game.fishing.line.get('bonus', 0)
             stored = SaveManager(self.storage.directory).load()[0]
             self.assertEqual(stored.games['deep_catch']['round']['fish'], fish)
             self.assertEqual(game.book.table.selection(), (fish['species'],))
@@ -146,7 +148,7 @@ class FishingWindowTests(unittest.TestCase):
             self.assertTrue(game.keep_button.instate(['disabled']))
             self.host.menu()
             self.open_game()
-        self.assertEqual(self.host.progress.wallet.coins, coins)
+        self.assertEqual(self.host.progress.wallet.coins, coins + bonuses)
         self.assertEqual(len(self.host.progress.inventory.snapshot()['fish']), 1)
         self.assertEqual(sum(r['count'] for r in self.game.fishing.log.values()), 2)
         self.assertEqual(len(self.game.book.table.get_children()), 20)
@@ -180,7 +182,7 @@ class FishingWindowTests(unittest.TestCase):
         self.assertTrue(scene.find_withtag('stars'))
         self.assertTrue(scene.find_withtag('orb'))
         before = scene.bbox('boat')
-        self.assertTrue(0 < before[0] < screen.WIDTH)
+        self.assertTrue(0 < before[0] < screen.WIDTH * scene.factor)
         fish.tick(2, False)
         game.animation += 2
         game.refresh()
@@ -196,7 +198,8 @@ class FishingWindowTests(unittest.TestCase):
         self.assertTrue(tackle.visible['jump'])
         spot, _ = fish.jump
         with patch.object(fish.rng, 'randrange', return_value=0):
-            game.scene.event_generate('<Button-1>', x=SPOTS[spot], y=SURFACE)
+            scale = game.scene.factor
+            game.scene.event_generate('<Button-1>', x=round(SPOTS[spot]*scale), y=round(SURFACE*scale))
         self.assertEqual(fish.line['spot'], spot)
         self.assertLess(fish.line['wait'], fish.config['bite_seconds'][0])
         self.assertTrue(tackle.visible['drops'])
@@ -255,6 +258,10 @@ class FishingWindowTests(unittest.TestCase):
         game.fishing.config['animation']['ambient_fps'] = 60
         self.assertGreaterEqual(game.interval(), 1/15)
         with patch.object(game.sounds, 'play') as play:
+            # Tk may have painted an initial frame during setup. Start at
+            # the next scheduled wave and check it only plays once.
+            game.animation = max(game.animation, game.next_wave)
+            game.play_effects('idle')
             game.play_effects('idle')
             game.cast()
             game.last_tick -= game.fishing.line['wait']+0.01

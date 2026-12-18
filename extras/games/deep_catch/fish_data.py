@@ -10,6 +10,7 @@ class Waters:
     def __init__(self, settings):
         self.fish = settings['fish']
         self.odds = settings['rarity_percent']
+        self.baits = settings['bait']
         self.forecast = settings['weather_cycle']
         if not self.forecast or set(self.forecast) != set(WEATHER):
             raise ValueError('Include all four conditions in the weather cycle.')
@@ -39,10 +40,22 @@ class Waters:
                         raise ValueError(f'Check {place} {period} odds for {tier}.')
                     self.pools[place, period, tier] = pool
 
-    def bite(self, place, period, rng, weather='clear'):
+    def chances(self, place, weather, bait=None):
+        odds = self.weather_odds[place, weather]
+        rule = self.baits.get(bait)
+        if not rule or not odds[rule['target']]:
+            return odds
+        odds = odds.copy()
+        shift = min(amount(rule['points']), odds[rule['donor']])
+        odds[rule['donor']] -= shift
+        odds[rule['target']] += shift
+        return odds
+
+    def bite(self, place, period, rng, weather='clear', bait=None):
+        odds = self.chances(place, weather, bait)
         roll = rng.randrange(100)
         for tier in TIERS:
-            roll -= self.weather_odds[place, weather][tier]
+            roll -= odds[tier]
             if roll < 0:
                 fish = rng.choice(self.pools[place, period, tier])
                 low, high = fish['cm']

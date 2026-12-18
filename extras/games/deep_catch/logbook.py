@@ -2,37 +2,51 @@
 from tkinter import ttk
 
 from . import LOCATIONS
+from ..shared import theme
 
 
 class Logbook(ttk.Frame):
     def __init__(self, parent, fishing):
-        super().__init__(parent, padding=(16, 0, 0, 0))
+        super().__init__(parent)
         self.fishing = fishing
-        self.heading = ttk.Label(self, font=('Segoe UI', 12, 'bold'), foreground='#183555')
+        self.heading = ttk.Label(self, font=('Segoe UI', 12, 'bold'), foreground=theme.NAVY)
         self.heading.pack(anchor='w')
-        ttk.Label(self, text='Teal fish are biting here now.', foreground='#126D69').pack(anchor='w', pady=(0, 6))
+        ttk.Label(self, text='Teal fish are biting here now.', foreground=theme.TEAL).pack(anchor='w', pady=(0, 6))
         body = ttk.Frame(self)
-        body.pack(fill='both', expand=True)
+        body.pack(fill='x')
         self.table = ttk.Treeview(body, columns=('fish', 'count', 'largest'), show='headings',
-                                  selectmode='browse', height=12)
-        for key, title, width in [('fish', 'Species', 135), ('count', 'Caught', 60), ('largest', 'Best cm', 68)]:
+                                  selectmode='browse', height=10)
+        for key, title, width in [('fish', 'Species', 150), ('count', 'Caught', 62), ('largest', 'Best cm', 72)]:
             anchor = 'w' if key == 'fish' else 'center'
             self.table.heading(key, text=title, anchor=anchor)
-            self.table.column(key, width=width, anchor=anchor)
+            self.table.column(key, width=theme.px(self, width), anchor=anchor)
         scroll = ttk.Scrollbar(body, orient='vertical', command=self.table.yview)
         self.table.configure(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.table.pack(fill='both', expand=True)
         self.table.tag_configure('active', foreground='#006E6C', background='#D9F4EE')
         self.table.tag_configure('other', foreground='#475569')
-        self.details = ttk.Label(self, foreground='#354B64', justify='left')
-        self.details.pack(anchor='w', pady=(8, 0))
+        self.details = ttk.Label(self, foreground=theme.NAVY, justify='left', wraplength=theme.px(self, 300),
+                                 anchor='w', width=1)
+        self.details.pack(fill='both', expand=True, pady=(5, 0))
         self.fish = {fish['name']: fish for fish in fishing.waters.fish}
         for name in self.fish:
             self.table.insert('', 'end', iid=name)
         self.table.bind('<<TreeviewSelect>>', self.describe)
-        self.details.configure(text='Select a fish for its habitat,\nsize range and sale price.')
+        self.details.configure(text='Select a species for its habitat and value.')
+        self.legends = [name for name, entry in self.fish.items() if entry['rarity'] == 'legendary']
+        self.hunt = theme.Button(self, text='Legendary hunt', symbol='anchor', kind='sand',
+                                 command=self.clue, height=27)
+        self.hunt.pack(fill='x', pady=(5, 0))
         self.update_entries()
+
+    def clue(self):
+        selected = self.table.selection()
+        i = self.legends.index(selected[0])+1 if selected and selected[0] in self.legends else 0
+        name = self.legends[i % len(self.legends)]
+        self.table.selection_set(name)
+        self.table.see(name)
+        self.describe()
 
     def describe(self, event=None):
         if not self.table.selection():
@@ -40,6 +54,12 @@ class Logbook(ttk.Frame):
         fish = self.fish[self.table.selection()[0]]
         low, high = fish['cm']
         hours = {'day': 'Day only', 'night': 'Night only', 'both': 'All day'}[fish['active']]
+        if fish['rarity'] == 'legendary':
+            clue = ('Search the reef beyond the coral.' if fish['location'] == 'reef'
+                    else 'Follow the current into deep water.')
+            self.details.configure(text=f"{clue} Try the Moon jig.\n"
+                                        f"{hours}  ·  {low}–{high} cm  ·  {fish['value']} coins")
+            return
         self.details.configure(text=f"{fish['rarity'].title()}  ·  {LOCATIONS[fish['location']]}  ·  {hours}\n"
                                     f"{low}–{high} cm  ·  {fish['value']} coins")
 

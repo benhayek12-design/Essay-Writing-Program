@@ -43,7 +43,8 @@ class TownWindowTests(unittest.TestCase):
         self.root.update()
 
     def choose(self, x, name):
-        self.game.wharf.event_generate('<Button-1>', x=x, y=77)
+        scale = self.game.wharf.factor
+        self.game.wharf.event_generate('<Button-1>', x=round(x*scale), y=round(77*scale))
         self.assertEqual(self.game.name, name)
         self.game.unlock.invoke()
         self.root.update()
@@ -103,9 +104,11 @@ class TownWindowTests(unittest.TestCase):
             stock.shop.invoke()
             stock.move.invoke()
         self.assertEqual(len(stock.items), 2)
-        stock.preview_area.event_generate('<Button-1>', x=84, y=6)
+        scale = stock.preview_area.factor
+        stock.preview_area.event_generate('<Button-1>', x=round(84*scale), y=round(6*scale))
         self.assertEqual(stock.selected(), next(iter(stock.items)))
         self.assertEqual(len(stock.images), 3)
+        self.assertEqual(stock.images[-1].width(), round(64*scale))
         self.host.menu()
         self.open_game()
         self.game.select('gallery')

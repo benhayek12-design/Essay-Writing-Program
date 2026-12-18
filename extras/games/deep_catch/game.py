@@ -2,22 +2,23 @@
 import ctypes
 import math
 import time
-import tkinter as tk
 from tkinter import ttk
 
 from ..base_game import BaseGame
+from ..shared import theme
 from ..shared.sound import Sounds
 from . import LOCATIONS
 from .fishing import Fishing
 from .logbook import Logbook
 from .scene import Scene, WIDTH, INK
 from .tackle import aim
+from .outfitters import Outfitters
 
 
 FRAME_SECONDS = 1 / 30
 
 
-class Meter(tk.Canvas):
+class Meter(theme.Drawing):
     def __init__(self, parent, game):
         super().__init__(parent, width=WIDTH, height=69, bg=INK, highlightthickness=0)
         for y, title in [(21, 'TENSION'), (48, 'REEL')]:
@@ -62,7 +63,8 @@ class Game(BaseGame):
         'the line and release to loosen it. Keep the white marker in green to fill the reel. '
         'At 0% the fish escapes. At 100% the line snaps.\n\n'
         'Keep the catch for Harbor Town or sell it for coins. Both count in your collection. '
-        'Select a species for its location and hours.\n\n'
+        'Select a legendary fish in the log for a clue. Look in the journal for bottle notes. '
+        'Buy reusable bait or rod upgrades between casts. Land fish in the daily weather to earn a bonus.\n\n'
         'Day starts at 06:00 and night at 18:00. Rain favors rarer fish. Wind and fog favor '
         'common fish. Weather at the bite determines the odds. Pause stops the clock and sounds.'
     )
@@ -89,7 +91,7 @@ class Game(BaseGame):
         row.pack(fill='x', pady=(0, 8))
         self.places = {}
         for place, title in LOCATIONS.items():
-            button = ttk.Button(row, text=title, command=lambda place=place: self.travel(place))
+            button = theme.Button(row, text=title, command=lambda place=place: self.travel(place))
             button.pack(side='left', fill='x', expand=True, padx=2)
             self.places[place] = button
         self.scene = Scene(left)
@@ -101,15 +103,26 @@ class Game(BaseGame):
         self.prompt.pack(pady=7)
         controls = ttk.Frame(left)
         controls.pack(fill='x')
-        self.cast_button = ttk.Button(controls, text='Cast line', command=self.cast)
-        self.keep_button = ttk.Button(controls, text='Keep fish', command=lambda: self.decide(False))
-        self.sell_button = ttk.Button(controls, text='Sell fish', command=lambda: self.decide(True))
-        self.mute_button = ttk.Button(controls, text='Unmute' if self.sounds.muted else 'Mute',
-                                      command=self.toggle_sound)
-        for button in (self.cast_button, self.keep_button, self.sell_button, self.mute_button):
+        self.cast_button = theme.Button(controls, text='Cast line', kind='coral', symbol='fish', command=self.cast)
+        self.keep_button = theme.Button(controls, text='Keep fish', kind='primary',
+                                        command=lambda: self.decide(False))
+        self.sell_button = theme.Button(controls, text='Sell fish', command=lambda: self.decide(True))
+        self.mute_button = self.host.mute_button
+        for button in (self.cast_button, self.keep_button, self.sell_button):
             button.pack(side='left', expand=True, fill='x', padx=2)
-        self.book = Logbook(parent, self.fishing)
-        self.book.pack(side='left', fill='y', expand=True)
+        side = ttk.Frame(parent, padding=(14, 0, 0, 0))
+        side.pack(side='left', fill='y', expand=True)
+        tabs = ttk.Frame(side)
+        tabs.pack(fill='x', pady=(0, 7))
+        self.outfitters = Outfitters(self)
+        self.shop_button = theme.Button(tabs, text='Bait & rods', symbol='bag', kind='primary',
+                                        command=self.outfitters.shop)
+        self.shop_button.pack(side='left', fill='x', expand=True)
+        self.journal_button = theme.Button(tabs, text='Journal', kind='sand', symbol='book',
+                                           command=self.outfitters.journal)
+        self.journal_button.pack(side='left', fill='x', expand=True, padx=(6, 0))
+        self.book = Logbook(side, self.fishing)
+        self.book.pack(fill='both', expand=True)
         for widget in (parent, self.book.table):
             widget.bind('<KeyPress-space>', self.press)
             widget.bind('<KeyRelease-space>', self.release)
@@ -130,7 +143,6 @@ class Game(BaseGame):
 
     def toggle_sound(self):
         self.sounds.toggle()
-        self.mute_button.configure(text='Unmute' if self.sounds.muted else 'Mute')
         if self.running and not self.sounds.muted:
             self.sounds.play('waves', self.animation)
             self.next_wave = self.animation + self.sounds.settings['wave_interval_seconds']
@@ -138,7 +150,7 @@ class Game(BaseGame):
         self.area.focus_set()
 
     def cast_at(self, event):
-        spot = aim(event.x, event.y)
+        spot = aim(event.x/self.scene.factor, event.y/self.scene.factor)
         if spot is not None:
             self.cast(spot)
 
@@ -164,14 +176,22 @@ class Game(BaseGame):
             self.host.notice.configure(text=f'Progress is in memory. Could not save. {exc}')
 
     def on_start(self):
+        try:
+            self.precise_timer = ctypes.windll.winmm.timeBeginPeriod(1) == 0
+        except (AttributeError, OSError):
+            self.precise_timer = False
         self.held = False
         # Discard keyboard auto-repeat if Space was still down when focus returned.
         self.ignore_space = bool(ctypes.windll.user32.GetKeyState(0x20) & 0x8000)
         self.last_tick = time.monotonic()
+        self.late = 0
         self.refresh()
         self.later(math.ceil(self.interval() * 1000), self.frame_step)
 
     def on_pause(self):
+        if self.precise_timer:
+            ctypes.windll.winmm.timeEndPeriod(1)
+            self.precise_timer = False
         self.held = self.ignore_space = False
         self.sounds.stop()
 
@@ -185,7 +205,7 @@ class Game(BaseGame):
 
     def interval(self):
         if self.fishing.phase == 'fight':
-            return FRAME_SECONDS
+            return max(FRAME_SECONDS, 1 / self.fishing.config['animation']['fight_fps'])
         return 1 / min(15, self.fishing.config['animation']['ambient_fps'])
 
     def play_effects(self, previous):
@@ -210,12 +230,25 @@ class Game(BaseGame):
     def frame_step(self):
         now = time.monotonic()
         elapsed = now - self.last_tick
-        if elapsed >= self.interval():
+        period = self.interval()
+        minimum = FRAME_SECONDS if self.fishing.phase == 'fight' else 1/15
+        target = max(minimum, period - self.late)
+        # Windows may round after() up by a 15.6 ms tick. If it woke just
+        # before the hard frame limit, finish that short wait without spinning.
+        if self.late and 0 < target-elapsed <= self.fishing.config['animation']['fine_wait_ms']/1000:
+            time.sleep(target-elapsed)
+            now = time.monotonic()
+            elapsed = now-self.last_tick
+        if elapsed >= target:
             self.last_tick = now
             self.animation += elapsed
             game = self.fishing
             previous = game.phase
             game.tick(elapsed, self.held)
+            # Compensate for Tk timer jitter by at most one short frame.
+            # Never catch up missed frames after a pause or a change of pace.
+            self.late = (min(max(0, elapsed+self.late-period), period/2)
+                         if previous == game.phase else 0)
             self.play_effects(previous)
             if game.phase != self.last_phase or game.period != self.last_period:
                 if game.phase != 'fight':
@@ -225,7 +258,7 @@ class Game(BaseGame):
                 self.refresh()
             else:
                 self.draw()
-        delay = self.interval() - (time.monotonic() - self.last_tick)
+        delay = self.interval() - self.late - (time.monotonic() - self.last_tick)
         self.later(max(1, math.ceil(delay * 1000)), self.frame_step)
 
     def draw(self, force=False):
@@ -247,13 +280,18 @@ class Game(BaseGame):
     def refresh(self):
         game = self.fishing
         self.last_phase, self.last_period = game.phase, game.period
-        self.status.set(f'{self.progress.wallet.coins} coins     •     '
-                        f'{sum(item["count"] for item in game.log.values())} fish caught')
+        self.shop_button.state(['!disabled' if game.phase == 'idle' else 'disabled'])
+        kit = game.kit
+        bait = game.config['bait'].get(kit.equipped, {}).get('name', 'Standard')
+        task = kit.challenge
+        self.status.set(f"Day {kit.data['day']+1}   •   Catch {task['count']} in {task['weather']}    "
+                        f"{kit.data['progress']}/{task['count']}   ·   +{task['coins']} coins     |     "
+                        f"Bait   {bait}     |     Rod   {len(kit.rod)}/3")
         landed = game.line.get('fish') if game.phase == 'caught' else None
         self.book.update_entries(landed['species'] if landed else None)
         for place, button in self.places.items():
             enabled = game.phase == 'idle' and place != game.location
-            button.configure(state='normal' if enabled else 'disabled')
+            button.configure(state='normal' if enabled else 'disabled', kind='navy' if place == game.location else 'soft')
         self.cast_button.configure(state='normal' if self.running and game.phase == 'idle' else 'disabled')
         self.keep_button.configure(state='normal' if self.running and landed else 'disabled')
         self.sell_button.configure(state='normal' if self.running and landed else 'disabled',
@@ -261,7 +299,13 @@ class Game(BaseGame):
         if not self.running:
             self.prompt.configure(text='Click Start to fish. Use Space to control tension.')
         elif landed:
-            self.prompt.configure(text='Keep for Harbor Town or sell for coins.')
+            awards = []
+            if game.line.get('find'):
+                awards.append(game.config['treasure'][game.line['find']]['name'])
+            if game.line.get('daily'):
+                awards.append('Challenge complete')
+            self.prompt.configure(text='  •  '.join(awards) + f"    +{game.line['bonus']} coins"
+                                  if awards else 'Keep for Harbor Town or sell for coins.')
         elif game.phase == 'idle':
             self.prompt.configure(text=game.message)
         elif game.phase == 'waiting':

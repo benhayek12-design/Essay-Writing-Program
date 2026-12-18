@@ -2,6 +2,7 @@
 import math
 
 from ..shared.inventory import check_fish
+from .tackle_box import validate_kit
 
 
 LOCATIONS = {'dock': 'Dock', 'reef': 'Reef', 'deep_water': 'Deep water'}
@@ -13,6 +14,7 @@ def number(value):
 
 
 def validate_state(state):
+    validate_kit(state)
     if not number(state.get('clock', 0)) or state.get('location', 'dock') not in LOCATIONS:
         raise ValueError('Invalid fishing clock or location.')
     log = state.get('log', {})
@@ -27,6 +29,9 @@ def validate_state(state):
     line = state['round']
     if not isinstance(line, dict) or line.get('phase') not in ('waiting', 'fight', 'caught'):
         raise ValueError('Invalid fishing round.')
+    if (any(type(line.get(k, 0)) is not int or line.get(k, 0) < 0 for k in ('saves', 'bonus'))
+            or line.get('find') not in (None, 'boot', 'chest', 'bottle')):
+        raise ValueError('Invalid fishing rewards.')
     if (type(line.get('spot', 1)) is not int or line.get('spot', 1) not in range(3)
             or type(line.get('new_record', False)) is not bool):
         raise ValueError('Invalid casting spot or record.')

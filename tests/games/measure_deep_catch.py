@@ -115,7 +115,8 @@ def play(channel, location):
                 stats = [self.game.state['seconds'], self.game.state['earned']]
             else:
                 stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
-                         self.fight_frames / self.fight_seconds, self.min_ambient, self.rain_frames, self.paints]
+                         self.fight_frames / self.fight_seconds, self.min_ambient, self.rain_frames, self.paints,
+                         (self.frames-self.fight_frames)/(self.game.animation-self.fight_seconds)]
             (self.storage.directory / 'stats.json').write_text(json.dumps(stats))
             super().close()
 
@@ -189,15 +190,15 @@ def measure(location):
         print(location, 'ticks', ticks, 'coins', coins)
         print('RESULT', usage[0], working[0], usage[1], working[1])
         return
-    frames, animation, minimum, coins, fight_fps, ambient, rain_frames, paints = stats
+    frames, animation, minimum, coins, fight_fps, ambient, rain_frames, paints, ambient_fps = stats
     assert animation >= SECONDS - 0.5 and minimum >= 1 / 30 and coins > 0
-    assert ambient >= 1 / 15
+    assert ambient >= 1 / 15 and paints >= frames and ambient_fps <= 12.01 and fight_fps <= 24.01
     if location.startswith('storm'):
         assert rain_frames == frames
         print('Night rain ticks', rain_frames, 'peak ambient FPS', round(1 / ambient, 2),
               'mean scene FPS including inputs', round(paints / animation, 2))
     print(location, 'coins', coins, 'animation seconds', round(animation, 2), 'peak FPS', round(1 / minimum, 2))
-    print('RESULT', usage[0], working[0], usage[1], working[1], frames / animation, fight_fps)
+    print('RESULT', usage[0], working[0], usage[1], working[1], ambient_fps, fight_fps)
 
 
 if __name__ == '__main__':
@@ -220,5 +221,5 @@ if __name__ == '__main__':
                                        check=True, timeout=85)
                 print(trial.stdout, flush=True)
                 rows.append(list(map(float, trial.stdout.split('RESULT ')[1].split())))
-        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', ticks/s, reeling ticks/s)'),
+        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', ambient FPS, fight FPS)'),
               *(round(mean(column), 3) for column in zip(*rows)))

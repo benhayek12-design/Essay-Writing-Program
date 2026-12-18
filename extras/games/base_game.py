@@ -1,6 +1,7 @@
 """Common controls. Subclasses schedule gameplay only through later()."""
 import tkinter as tk
 from tkinter import ttk
+from .shared import theme
 
 
 class BaseGame:
@@ -17,17 +18,19 @@ class BaseGame:
         self.timers = set()
         self.mode = 'ready'
         self.status = tk.StringVar(value='Ready')
-        ttk.Label(self.frame, textvariable=self.status, anchor='center').pack(fill='x', pady=6)
+        ttk.Label(self.frame, textvariable=self.status, anchor='center', foreground=theme.TEAL,
+                  font=theme.BOLD).pack(fill='x', pady=(0, 5))
         self.area = ttk.Frame(self.frame)
         self.area.pack(fill='both', expand=True)
         self.build(self.area)
         controls = ttk.Frame(self.frame)
-        controls.pack(pady=10)
-        self.action = ttk.Button(controls, text='Start', command=self.start)
+        controls.pack(pady=(7, 0))
+        self.action = theme.Button(controls, text='Start', command=self.start, symbol='play',
+                                   kind='primary', width=16)
         self.action.pack(side='left')
-        for title, callback in [('Restart', self.confirm_restart), ('How to play', self.help),
-                                ('Back to menu', host.menu), ('Exit', host.close)]:
-            ttk.Button(controls, text=title, command=callback).pack(side='left', padx=3)
+        for title, symbol, callback in [('Restart', 'restart', self.confirm_restart),
+                                        ('How to play', 'help', self.help), ('Exit', 'close', host.close)]:
+            theme.Button(controls, text=title, symbol=symbol, command=callback).pack(side='left', padx=3)
         self.panel = ttk.Frame(self.area, padding=16)
         self.show_panel(self.instructions)
 
@@ -66,9 +69,10 @@ class BaseGame:
     def show_panel(self, message, choices=()):
         for widget in self.panel.winfo_children():
             widget.destroy()
-        ttk.Label(self.panel, text=message, wraplength=440, justify='center').pack(expand=True)
+        ttk.Label(self.panel, text=message, font=('Segoe UI', 11), wraplength=theme.px(self.frame, 540),
+                  justify='center').pack(expand=True)
         for title, callback in choices:
-            ttk.Button(self.panel, text=title, command=callback).pack(pady=3)
+            theme.Button(self.panel, text=title, command=callback).pack(pady=3)
         self.panel.place(relwidth=1, relheight=1)
         self.panel.lift()
 
@@ -78,7 +82,7 @@ class BaseGame:
         self.panel.place_forget()
         self.mode = 'running'
         self.status.set('Playing')
-        self.action.configure(text='Pause', command=self.pause)
+        self.action.configure(text='Pause', command=self.pause, symbol='pause')
         self.area.focus_set()
         self.on_start()
 
@@ -92,7 +96,7 @@ class BaseGame:
         self.on_pause()
         self.frame.focus_set()
         self.status.set(reason)
-        self.action.configure(text='Resume', command=self.start)
+        self.action.configure(text='Resume', command=self.start, symbol='play')
         self.show_panel('Click Resume to continue.')
 
     def help(self):

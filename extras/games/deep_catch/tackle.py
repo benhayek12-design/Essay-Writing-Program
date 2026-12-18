@@ -16,6 +16,7 @@ class Tackle:
         self.scene = scene
         self.visible = {}
         self.last_x = 0
+        self.last_float = self.last_rod = None
         self.direction = -1
         self.rod = scene.create_line(80, 161, 138, 93, 173, 77, 201, 75, width=5,
                                      smooth=True, fill='#10283F')
@@ -113,10 +114,15 @@ class Tackle:
             x, y = 199, 133
 
         tip_x, tip_y = 201 + 14*load, 75 + 47*load
-        self.scene.coords(self.rod, 80, 161, 133, 98, 167, 76-9*load, 191, 75, tip_x, tip_y)
-        self.scene.coords(self.string, tip_x, tip_y, (tip_x+x)/2, (tip_y+y)/2+14*(1-load), x, y-18)
+        if self.last_rod != load:
+            self.scene.coords(self.rod, 80, 161, 133, 98, 167, 76-9*load, 191, 75, tip_x, tip_y)
+            self.last_rod = load
         r = 22 + round(6*math.sin(wave))
         self.scene.coords(self.ripple, x-r, y-4, x+r, y+5)
+        if self.last_float == (x,y,load):
+            return
+        self.last_float = (x,y,load)
+        self.scene.coords(self.string, tip_x, tip_y, (tip_x+x)/2, (tip_y+y)/2+14*(1-load), x, y-18)
         self.scene.coords(self.float_top, x-3, y-19, x+3, y-11)
         self.scene.coords(self.float_body, x-7, y-11, x+7, y-4)
         self.scene.coords(self.float_base, x-7, y-4, x+7, y+2)

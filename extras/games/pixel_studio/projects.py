@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from ..shared import theme
 from .commissions import BRIEFS, PALETTE
 
 
@@ -42,9 +43,9 @@ def show_projects(game):
     banner = ttk.Label(details, image=stamp)
     banner.image = stamp
     banner.pack(anchor='w')
-    title = ttk.Label(details, font=('Segoe UI', 15, 'bold'), foreground='#183555')
+    title = ttk.Label(details, font=('Segoe UI', 15, 'bold'), foreground=theme.NAVY)
     title.pack(anchor='w', pady=(10, 2))
-    reward = ttk.Label(details, foreground='#14695B', font=('Segoe UI', 10, 'bold'))
+    reward = ttk.Label(details, foreground=theme.TEAL, font=('Segoe UI', 10, 'bold'))
     reward.pack(anchor='w', pady=(0, 10))
     rules = ttk.Label(details, justify='left', wraplength=game.sidebar_width)
     rules.pack(anchor='w')
@@ -54,8 +55,9 @@ def show_projects(game):
     listing = ttk.Treeview(left, columns=('title', 'coins'), show='headings', selectmode='browse')
     listing.heading('title', text='Project', anchor='w')
     listing.heading('coins', text='Coins', anchor='center')
-    listing.column('title', width=200, minwidth=140)
-    listing.column('coins', width=75, minwidth=60, anchor='center', stretch=False)
+    listing.column('title', width=theme.px(left, 200), minwidth=theme.px(left, 140))
+    listing.column('coins', width=theme.px(left, 75), minwidth=theme.px(left, 60),
+                   anchor='center', stretch=False)
     scroll = ttk.Scrollbar(left, orient='vertical', command=listing.yview)
     listing.configure(yscrollcommand=scroll.set)
     scroll.pack(side='right', fill='y')
