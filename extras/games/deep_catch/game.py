@@ -6,14 +6,15 @@ import tkinter as tk
 from tkinter import ttk
 
 from ..base_game import BaseGame
+from ..shared.sound import Sounds
 from . import LOCATIONS
 from .fishing import Fishing
 from .logbook import Logbook
 from .scene import Scene, WIDTH, INK
+from .tackle import aim
 
 
 FRAME_SECONDS = 1 / 30
-AMBIENT_SECONDS = 1 / 12
 
 
 class Meter(tk.Canvas):
@@ -55,12 +56,15 @@ class Meter(tk.Canvas):
 
 class Game(BaseGame):
     instructions = (
-        'Choose Dock, Reef or Deep water and cast. When the float dips, hold Space to tighten '
+        'Choose a location. Cast with the button or click the water. Click a jumping '
+        'fish’s gold ring before it fades for a chance at a quicker bite.\n\n'
+        'When the float dips, hold Space to tighten '
         'the line and release to loosen it. Keep the white marker in green to fill the reel. '
         'At 0% the fish escapes. At 100% the line snaps.\n\n'
         'Keep the catch for Harbor Town or sell it for coins. Both count in your collection. '
         'Select a species for its location and hours.\n\n'
-        'Day starts at 06:00 and night at 18:00. The clock and fishing both stop while paused.'
+        'Day starts at 06:00 and night at 18:00. Rain favors rarer fish. Wind and fog favor '
+        'common fish. Weather at the bite determines the odds. Pause stops the clock and sounds.'
     )
 
     def __init__(self, host, key):
@@ -73,6 +77,8 @@ class Game(BaseGame):
 
     def build(self, parent):
         self.fishing = Fishing(self.progress, self.host.settings[self.key])
+        self.sounds = Sounds(self.progress, self.host.settings['sound'])
+        self.next_wave = self.next_click = 0
         self.held = False
         self.ignore_space = False
         self.animation = 0.0
@@ -88,6 +94,7 @@ class Game(BaseGame):
             self.places[place] = button
         self.scene = Scene(left)
         self.scene.pack()
+        self.scene.bind('<Button-1>', self.cast_at)
         self.meter = Meter(left, self.fishing)
         self.meter.pack()
         self.prompt = ttk.Label(left, font=('Segoe UI', 10, 'bold'), foreground='#16596D')
@@ -97,7 +104,9 @@ class Game(BaseGame):
         self.cast_button = ttk.Button(controls, text='Cast line', command=self.cast)
         self.keep_button = ttk.Button(controls, text='Keep fish', command=lambda: self.decide(False))
         self.sell_button = ttk.Button(controls, text='Sell fish', command=lambda: self.decide(True))
-        for button in (self.cast_button, self.keep_button, self.sell_button):
+        self.mute_button = ttk.Button(controls, text='Unmute' if self.sounds.muted else 'Mute',
+                                      command=self.toggle_sound)
+        for button in (self.cast_button, self.keep_button, self.sell_button, self.mute_button):
             button.pack(side='left', expand=True, fill='x', padx=2)
         self.book = Logbook(parent, self.fishing)
         self.book.pack(side='left', fill='y', expand=True)
@@ -119,9 +128,25 @@ class Game(BaseGame):
             self.refresh()
             self.area.focus_set()
 
-    def cast(self):
-        if self.running and self.fishing.cast():
+    def toggle_sound(self):
+        self.sounds.toggle()
+        self.mute_button.configure(text='Unmute' if self.sounds.muted else 'Mute')
+        if self.running and not self.sounds.muted:
+            self.sounds.play('waves', self.animation)
+            self.next_wave = self.animation + self.sounds.settings['wave_interval_seconds']
+        self.persist()
+        self.area.focus_set()
+
+    def cast_at(self, event):
+        spot = aim(event.x, event.y)
+        if spot is not None:
+            self.cast(spot)
+
+    def cast(self, spot=None):
+        if self.running and self.fishing.cast(spot):
             self.held = False
+            self.scene.splash(self.fishing, self.animation)
+            self.sounds.play('splash', self.animation)
             self.area.focus_set()
             self.refresh()
 
@@ -148,16 +173,39 @@ class Game(BaseGame):
 
     def on_pause(self):
         self.held = self.ignore_space = False
+        self.sounds.stop()
 
     def on_restart(self):
         self.fishing.restart()
 
     def leave(self):
         super().leave()
+        self.sounds.close()
         self.host.root.minsize(*self.previous_min)
 
     def interval(self):
-        return FRAME_SECONDS if self.fishing.phase == 'fight' else AMBIENT_SECONDS
+        if self.fishing.phase == 'fight':
+            return FRAME_SECONDS
+        return 1 / min(15, self.fishing.config['animation']['ambient_fps'])
+
+    def play_effects(self, previous):
+        game = self.fishing
+        now = self.animation
+        if game.phase != previous:
+            if game.phase == 'caught':
+                self.scene.splash(game, now)
+                self.sounds.play('splash', now)
+            elif game.phase == 'fight':
+                self.sounds.play('bite', now)
+            elif game.snapped:
+                self.sounds.play('snap', now)
+        elif game.phase == 'fight':
+            if self.held and now >= self.next_click:
+                self.sounds.play('reel', now)
+                self.next_click = now + self.sounds.settings['reel_interval_seconds']
+        elif now >= self.next_wave:
+            self.sounds.play('waves', now)
+            self.next_wave = now + self.sounds.settings['wave_interval_seconds']
 
     def frame_step(self):
         now = time.monotonic()
@@ -166,7 +214,9 @@ class Game(BaseGame):
             self.last_tick = now
             self.animation += elapsed
             game = self.fishing
+            previous = game.phase
             game.tick(elapsed, self.held)
+            self.play_effects(previous)
             if game.phase != self.last_phase or game.period != self.last_period:
                 if game.phase != 'fight':
                     self.held = False
@@ -178,9 +228,10 @@ class Game(BaseGame):
         delay = self.interval() - (time.monotonic() - self.last_tick)
         self.later(max(1, math.ceil(delay * 1000)), self.frame_step)
 
-    def draw(self):
+    def draw(self, force=False):
         game = self.fishing
-        self.scene.draw(game, self.animation)
+        if not self.scene.draw(game, self.animation, force):
+            return
         self.meter.draw(game)
         if self.running and game.phase == 'fight':
             tension = game.line['tension']
@@ -215,4 +266,4 @@ class Game(BaseGame):
             self.prompt.configure(text=game.message)
         elif game.phase == 'waiting':
             self.prompt.configure(text='Line cast. Wait for the float to dip…')
-        self.draw()
+        self.draw(force=True)

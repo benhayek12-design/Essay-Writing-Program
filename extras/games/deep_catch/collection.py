@@ -4,7 +4,10 @@
 def record(log, fish):
     entry = log.setdefault(fish['species'], {'count': 0, 'largest': 0})
     entry['count'] += 1
-    entry['largest'] = max(entry['largest'], fish['size'])
+    if fish['size'] > entry['largest']:
+        entry['largest'] = fish['size']
+        return True
+    return False
 
 
 def settle(progress, sell):

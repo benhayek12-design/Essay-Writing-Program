@@ -1,6 +1,11 @@
 {
   "starting_coins": 0,
   "debug": false,
+  "sound": {
+    "duration_seconds": {"waves": 1.4, "reel": 0.075, "bite": 0.31, "snap": 0.19, "splash": 0.38},
+    "wave_interval_seconds": 5.5,
+    "reel_interval_seconds": 0.23
+  },
   "pixel_studio": {
     "png_background": "white",
     "first_percent": 100,
@@ -25,6 +30,24 @@
   },
   "deep_catch": {
     "day_seconds": 600,
+    "weather_cycle": ["clear", "wind", "rain", "fog", "rain", "clear", "fog", "wind"],
+    "weather_rarity_delta": {
+      "clear": {"common": 0, "uncommon": 0, "rare": 0, "legendary": 0},
+      "rain":  {"common": -7, "uncommon": 4, "rare": 3, "legendary": 0},
+      "wind":  {"common": 5, "uncommon": -3, "rare": -2, "legendary": 0},
+      "fog":   {"common": 2, "uncommon": -1, "rare": -1, "legendary": 0}
+    },
+    "jump": {
+      "first_seconds": 2, "interval_seconds": 20, "leap_seconds": 1.1, "window_seconds": 7,
+      "early_bite_percent": 75, "early_bite_seconds": [0.9, 2.0]
+    },
+    "animation": {
+      "ambient_fps": 6, "fight_fps": 12, "drift_fps": 4,
+      "sky_step_seconds": 3, "twilight_seconds": 40,
+      "boat_interval_seconds": 55, "boat_pass_seconds": 19, "gull_period_seconds": 19,
+      "weather_loop_seconds": 0.8, "wave_period_seconds": 6,
+      "float_period_seconds": 2, "dip_seconds": 0.65, "splash_seconds": 0.55
+    },
     "bite_seconds": [3, 7],
     "bite_grace_seconds": 0.9,
     "safe_tension": [32, 68],

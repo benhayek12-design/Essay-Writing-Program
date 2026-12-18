@@ -5,6 +5,7 @@ from ..shared.inventory import check_fish
 
 
 LOCATIONS = {'dock': 'Dock', 'reef': 'Reef', 'deep_water': 'Deep water'}
+WEATHER = ('clear', 'rain', 'wind', 'fog')
 
 
 def number(value):
@@ -26,6 +27,9 @@ def validate_state(state):
     line = state['round']
     if not isinstance(line, dict) or line.get('phase') not in ('waiting', 'fight', 'caught'):
         raise ValueError('Invalid fishing round.')
+    if (type(line.get('spot', 1)) is not int or line.get('spot', 1) not in range(3)
+            or type(line.get('new_record', False)) is not bool):
+        raise ValueError('Invalid casting spot or record.')
     if line['phase'] == 'waiting':
         if not number(line.get('wait')):
             raise ValueError('Invalid bite time.')

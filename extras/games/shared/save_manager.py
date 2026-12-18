@@ -17,10 +17,14 @@ class Progress:
         self.wallet = Wallet(coins)
         self.inventory = Inventory()
         self.games = {}
+        self.preferences = {}
 
     def snapshot(self):
-        return dict(version=VERSION, coins=self.wallet.coins,
+        data = dict(version=VERSION, coins=self.wallet.coins,
                     inventory=self.inventory.snapshot(), games=self.games)
+        if self.preferences:
+            data['preferences'] = self.preferences.copy()
+        return data
 
     @classmethod
     def decode(cls, raw):
@@ -30,6 +34,9 @@ class Progress:
                 or not all(isinstance(state, dict) for state in data['games'].values())):
             raise ValueError('Invalid game save.')
         result = cls(data['coins'])
+        preferences = data.get('preferences', {})
+        if isinstance(preferences, dict) and type(preferences.get('muted')) is bool:
+            result.preferences['muted'] = preferences['muted']
         result.inventory = Inventory.restore(data['inventory'])
         validate_states(data['games'], data['inventory'])
         result.games = data['games']

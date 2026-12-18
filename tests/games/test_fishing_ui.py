@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from extras.games.deep_catch import game as screen
+from extras.games.deep_catch.tackle import SPOTS, SURFACE
 from extras.games.launcher import Launcher
 from extras.games.shared.save_manager import SaveManager
 
@@ -163,3 +164,105 @@ class FishingWindowTests(unittest.TestCase):
                     scene.draw(game.fishing, step / 5)
                 self.assertEqual(scene.find_all(), before)
                 game.fishing.tick(300, False)
+
+    def test_weather_night_lighting_and_boat_on_the_clock(self):
+        game = self.game
+        scene = game.scene
+        fish = game.fishing
+        self.assertFalse(scene.find_withtag('lantern'))
+        for seconds, weather in [(95, 'wind'), (179, 'rain'), (240, 'fog'), (338, 'rain')]:
+            fish.state['clock'] = seconds
+            game.animation = seconds
+            game.refresh()
+            self.assertEqual(scene.conditions.weather, weather)
+            self.assertTrue(scene.find_withtag(weather))
+        self.assertTrue(scene.find_withtag('lantern'))
+        self.assertTrue(scene.find_withtag('stars'))
+        self.assertTrue(scene.find_withtag('orb'))
+        before = scene.bbox('boat')
+        self.assertTrue(0 < before[0] < screen.WIDTH)
+        fish.tick(2, False)
+        game.animation += 2
+        game.refresh()
+        self.assertLess(scene.bbox('boat')[0], before[0])
+
+    def test_jump_cast_bite_bend_shadow_and_splashes(self):
+        game = self.game
+        fish = game.fishing
+        fish.tick(fish.config['jump']['first_seconds'] + 0.5, False)
+        game.animation = fish.clock
+        game.refresh()
+        tackle = game.scene.tackle
+        self.assertTrue(tackle.visible['jump'])
+        spot, _ = fish.jump
+        with patch.object(fish.rng, 'randrange', return_value=0):
+            game.scene.event_generate('<Button-1>', x=SPOTS[spot], y=SURFACE)
+        self.assertEqual(fish.line['spot'], spot)
+        self.assertLess(fish.line['wait'], fish.config['bite_seconds'][0])
+        self.assertTrue(tackle.visible['drops'])
+        self.assertFalse(tackle.visible['jump'])
+        fish.tick(fish.line['wait'], False)
+        game.animation += 3
+        game.refresh()
+        top = game.scene.coords(tackle.float_top)[1]
+        fish.tick(fish.config['animation']['dip_seconds']/2, False)
+        game.refresh()
+        self.assertGreater(game.scene.coords(tackle.float_top)[1], top)
+        self.assertTrue(tackle.visible['hooked'])
+        self.assertFalse(tackle.visible['drops'])
+        positions = []
+        for tension, fraction in [(20, 0.75), (90, 0.25)]:
+            fish.line.update(tension=tension, elapsed=fish.config['bite_grace_seconds']
+                             + fraction*fish.config['tug_period_seconds'])
+            game.refresh()
+            positions.append((game.scene.coords(tackle.rod)[-1], game.scene.bbox(tackle.shadow)[0]))
+        self.assertGreater(positions[1][0], positions[0][0])
+        self.assertGreater(positions[1][1], positions[0][1])
+        fish.line.update(tension=50, reeled=fish.target-0.01)
+        game.last_tick -= 0.15
+        game.frame_step()
+        self.assertTrue(tackle.visible['drops'])
+        self.assertFalse(tackle.visible['hooked'])
+        landed = fish.line['fish']
+        labels = ' '.join(game.scene.itemcget(i, 'text') for i in game.scene.find_withtag('catch')
+                          if game.scene.type(i) == 'text')
+        for expected in ('New record!', landed['species'], f"{landed['size']:.1f} cm",
+                         f"{landed['value']} coins"):
+            self.assertIn(expected, labels)
+
+    def test_sound_failure_never_stops_play_and_button_saves(self):
+        game = self.game
+        self.assertTrue(game.sounds.muted)
+        with patch('extras.games.shared.sound.write_clip', side_effect=OSError('no audio')):
+            game.mute_button.invoke()
+        self.assertTrue(game.sounds.failed)
+        self.assertFalse(self.storage.load()[0].preferences['muted'])
+        self.hook()
+        game.held = True
+        game.last_tick -= 4
+        game.frame_step()
+        self.assertTrue(game.running)
+        self.assertTrue(game.fishing.snapped)
+        game.mute_button.invoke()
+        self.assertTrue(self.storage.load()[0].preferences['muted'])
+        self.host.menu()
+        self.open_game()
+        self.assertTrue(self.game.sounds.muted)
+
+    def test_cue_dispatch_and_ambient_cap(self):
+        game = self.game
+        self.assertGreaterEqual(game.interval(), 1/15)
+        game.fishing.config['animation']['ambient_fps'] = 60
+        self.assertGreaterEqual(game.interval(), 1/15)
+        with patch.object(game.sounds, 'play') as play:
+            game.play_effects('idle')
+            game.cast()
+            game.last_tick -= game.fishing.line['wait']+0.01
+            game.frame_step()
+            game.held = True
+            game.last_tick -= 0.1
+            game.frame_step()
+            game.last_tick -= 4
+            game.frame_step()
+            self.assertEqual([call.args[0] for call in play.call_args_list],
+                             ['waves', 'splash', 'bite', 'reel', 'snap'])

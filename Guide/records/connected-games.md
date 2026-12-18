@@ -163,7 +163,7 @@ Windows desktop, Python 3.15, December 18, 2026. The focused commands under Veri
 
 ## Pixel Studio update after Phase 4
 
-Blank cells display white and remain `null` in drawing data. Snow and custom white paint store `#FFFFFF` and count for coverage and color rules. The eraser restores `null`. The original 16 swatches retain their RGB values and positions on the left. The right side adds 16 colors. Custom color opens the native Tk picker. When Windows moves focus to that dialog, the studio pauses and shows the current color on return. Click Resume to keep drawing.
+Blank cells display white and remain `null` in drawing data. Snow and custom white paint store `#FFFFFF` and count for coverage and color rules. The eraser restores `null`. The original 16 swatches retain their RGB values and positions on the left. The right side adds 16 colors. Custom color opens the native Tk picker. As of Part A, drawing can continue immediately after closing the picker.
 
 The bottom row recalls the eight most recently used distinct custom colors. The shared version 1 save stores them and any explicit PNG background choice with Pixel Studio progress. The default in `settings.json` is `pixel_studio.png_background` set to `"white"`. Choose White or Transparent in the studio to override it for future exports. Only empty cells change opacity. Existing drawings and PNGs remain untouched. Debug is off.
 
@@ -176,3 +176,28 @@ python -B -S -m unittest tests.games.test_pixel_studio tests.games.test_pixel_ui
 ```
 
 A separate compatibility check created a disposable save using commit `850e16b`, then loaded and saved it with the new preferences. All 16 RGB values and all 1,024 cells in both the drawing and draft matched. The original PNG and drawing JSON matched byte for byte. Inspected free draw and Pocket Shell on a 1152 × 720 desktop. Tested native picker OK and Cancel, and verified a simulated parent shutdown with the picker open preserved the draft. Phase 5 remains pending.
+
+## Part A · Deep Catch atmosphere and sound
+
+The [fishing simulation](../../extras/games/deep_catch/fishing.py) supplies the pull and tension for the [rod, float and fish shadow](../../extras/games/deep_catch/tackle.py). Click the water to aim or use Cast line for a normal cast. A jumping fish marks a gold ring for seven seconds. Click its spot for a 75% chance of a bite in 0.9–2 seconds. Ordinary bites take 3–7 seconds. The catch card shows the species, size and value. A first catch or a strictly larger one earns the record label. A tie keeps the old record.
+
+In [settings.json](../../extras/games/settings.json), `deep_catch.weather_cycle` divides the 600-second day into eight 75-second periods. The [sky, weather and passing boat](../../extras/games/deep_catch/conditions.py) follow the active clock. The [bite calculation](../../extras/games/deep_catch/fish_data.py) applies `weather_rarity_delta` in percentage points at the instant of the bite. Keep each row's sum at zero and every adjusted chance nonnegative. Rain raises uncommon and rare chances by four and three points. Wind and fog favor common fish. Clear weather uses the original percentages. The location and hour still restrict eligible fish. Adjust `jump` for the gold ring, `animation` for visual timings and `sound` for cue lengths and intervals. Fish values and commission rewards are unchanged.
+
+The [sound player](../../extras/games/shared/sound.py) starts muted and saves the choice in shared preferences. It generates five short WAVs on demand in a temporary folder and uses asynchronous Windows playback. Pausing stops sound. Device or file errors silence playback. The [launcher](../../extras/games/launcher.py) respects each game's focus policy. Pixel Studio retains manual Pause and stays active on focus changes. Deep Catch and Harbor Town still require Resume after losing focus.
+
+### Part A verification
+
+Windows desktop, Python 3.15, December 18, 2026. The focused commands under Verification passed 109 tests with zero skips. The [sound checks](../../tests/games/test_sound.py) and [fishing rules](../../tests/games/test_deep_catch.py) also passed 25 tests under `python -B -S -m unittest tests.games.test_sound tests.games.test_deep_catch`. Checks included every weather bucket, jump expiry and odds, matching tug and tension, record ties, both mute settings, WAV content, device and storage failure, and [Tk effects and controls](../../tests/games/test_fishing_ui.py). Inspected clear dawn, a windy reef, fog at sea and night rain on the dock. Native picker OK and Cancel allowed immediate drawing. The Windows API accepted an asynchronous silent WAV. Audible quality was not evaluated.
+
+`python -B -S tests/games/estimate_fishing.py` projected 959.76 coins per ten minutes with ordinary casts, an equal location mix and 20% misses. Aiming at jumps can shorten the wait.
+
+`python -B tests/games/measure_deep_catch.py --storm` ran three paired 30-second trials with a real idle Essay Writer and the separate games process on the rainy dock at night. Each trial began at 325 game seconds and the driver checked night rain throughout. The driver maintained focus, cast, reeled and sold with default mute and temporary storage. The storm benchmark uses Deep Catch's rain condition. CPU is a percentage of one logical core. Memory is mean working set sampled every 250 ms.
+
+| Trial | Essay CPU % | Essay MiB | Games CPU % | Games MiB | Peak ambient FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.402 | 53.35 | 13.813 | 38.59 | 5.93 |
+| 2 | 0.728 | 53.24 | 14.088 | 38.28 | 5.97 |
+| 3 | 1.345 | 53.28 | 14.483 | 38.18 | 5.93 |
+| Mean | 1.158 | 53.29 | 14.128 | 38.35 | — |
+
+The first three runs averaged 18.558% for Games. The final version updates the meter with the scene, reduces the number of moving objects, and targets six ambient, twelve fight and four distant scenery updates per second. The simulation still samples reeling up to 30 times per second. No Word task ran during measurements. Harbor Town's Part B changes and Phase 5 remain pending.

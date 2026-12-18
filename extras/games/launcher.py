@@ -68,17 +68,19 @@ class Launcher:
         return foreground() == int(self.root.wm_frame(), 0)
 
     def pause_if_away(self):
-        if self.game and self.game.running and not self.in_foreground():
+        if self.game and self.game.running and self.game.pause_on_focus_loss and not self.in_foreground():
             self.game.pause('Paused while away')
 
     def check_focus(self, event):
         # Tk also emits FocusOut while moving between controls in this window.
+        if not self.game or not self.game.running or not self.game.pause_on_focus_loss:
+            return
         focused = self.root.focus_displayof()
-        if self.game and self.game.running and (focused is None or focused.winfo_toplevel() != self.root):
+        if focused is None or focused.winfo_toplevel() != self.root:
             self.game.pause('Paused while away')
 
     def minimized(self, event):
-        if event.widget is self.root and self.game:
+        if event.widget is self.root and self.game and self.game.pause_on_focus_loss:
             self.game.pause('Paused while away')
 
     def menu(self):

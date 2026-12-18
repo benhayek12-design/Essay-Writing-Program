@@ -1,4 +1,4 @@
-"""Three Windows desktop trials with isolated storage. Use --town for Harbor Town."""
+"""Three Windows desktop trials. Use --storm for night rain or --town for Harbor Town."""
 import json
 import os
 from pathlib import Path
@@ -50,9 +50,24 @@ def play(channel, location):
                 return
             self.play('deep_catch')
             game = self.game
-            game.travel(location)
+            self.storm = location.startswith('storm')
+            if self.storm:
+                game.fishing.state['clock'] = 325
+            else:
+                game.travel(location)
             game.fishing.rng.seed(19)
             self.frames = 0
+            self.min_ambient = 1.0
+            self.rain_frames = 0
+            self.paints = 0
+            draw = game.scene.draw
+
+            def count_paints(*args):
+                painted = draw(*args)
+                self.paints += int(painted)
+                return painted
+
+            game.scene.draw = count_paints
             self.fight_frames = 0
             self.fight_seconds = 0
             self.minimum = 1.0
@@ -60,10 +75,14 @@ def play(channel, location):
 
             def measured_tick(seconds, held):
                 self.frames += 1
+                if game.fishing.weather == 'rain' and game.fishing.period == 'night':
+                    self.rain_frames += 1
                 self.minimum = min(self.minimum, seconds)
                 if game.fishing.phase == 'fight':
                     self.fight_frames += 1
                     self.fight_seconds += seconds
+                else:
+                    self.min_ambient = min(self.min_ambient, seconds)
                 tick(seconds, held)
 
             game.fishing.tick = measured_tick
@@ -96,7 +115,7 @@ def play(channel, location):
                 stats = [self.game.state['seconds'], self.game.state['earned']]
             else:
                 stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
-                         self.fight_frames / self.fight_seconds]
+                         self.fight_frames / self.fight_seconds, self.min_ambient, self.rain_frames, self.paints]
             (self.storage.directory / 'stats.json').write_text(json.dumps(stats))
             super().close()
 
@@ -170,8 +189,13 @@ def measure(location):
         print(location, 'ticks', ticks, 'coins', coins)
         print('RESULT', usage[0], working[0], usage[1], working[1])
         return
-    frames, animation, minimum, coins, fight_fps = stats
+    frames, animation, minimum, coins, fight_fps, ambient, rain_frames, paints = stats
     assert animation >= SECONDS - 0.5 and minimum >= 1 / 30 and coins > 0
+    assert ambient >= 1 / 15
+    if location.startswith('storm'):
+        assert rain_frames == frames
+        print('Night rain ticks', rain_frames, 'peak ambient FPS', round(1 / ambient, 2),
+              'mean scene FPS including inputs', round(paints / animation, 2))
     print(location, 'coins', coins, 'animation seconds', round(animation, 2), 'peak FPS', round(1 / minimum, 2))
     print('RESULT', usage[0], working[0], usage[1], working[1], frames / animation, fight_fps)
 
@@ -186,12 +210,15 @@ if __name__ == '__main__':
 
         rows = []
         town = '--town' in sys.argv
-        for place in (('town1', 'town2', 'town3') if town else ('dock', 'reef', 'deep_water')):
+        places = ('town1', 'town2', 'town3') if town else ('dock', 'reef', 'deep_water')
+        if '--storm' in sys.argv:
+            places = ('storm1', 'storm2', 'storm3')
+        for place in places:
             with tempfile.TemporaryDirectory() as temp:
                 trial = subprocess.run([sys.executable, '-B', __file__, 'measure', place], text=True,
                                        env=dict(os.environ, LOCALAPPDATA=temp), stdout=subprocess.PIPE,
                                        check=True, timeout=85)
                 print(trial.stdout, flush=True)
                 rows.append(list(map(float, trial.stdout.split('RESULT ')[1].split())))
-        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', overall FPS, reeling FPS)'),
+        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', ticks/s, reeling ticks/s)'),
               *(round(mean(column), 3) for column in zip(*rows)))

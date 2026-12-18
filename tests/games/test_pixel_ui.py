@@ -148,23 +148,27 @@ class PixelWindowTests(unittest.TestCase):
         self.game.recent[1].invoke()
         self.assertEqual(self.game.color, '#ABCD09')
 
-    def test_picker_focus_pause_keeps_selection_and_requires_resume(self):
+    def test_picker_and_foreground_loss_leave_studio_running(self):
         self.start('free')
         game = self.game
 
         def pick(**options):
             self.assertIs(options['parent'], self.root)
-            game.pause('Paused while away')
+            self.host.in_foreground = lambda: False
+            self.host.pause_if_away()
+            self.host.check_focus(None)
+            self.host.minimized(SimpleNamespace(widget=self.root))
             return (255, 255, 255), '#ffffff'
 
         with patch('extras.games.pixel_studio.game.colorchooser.askcolor', side_effect=pick):
             game.custom_button.invoke()
-        self.assertFalse(game.running)
+        self.assertTrue(game.running)
         self.assertEqual(game.color, PALETTE['Snow'])
-        self.assertEqual(game.action.cget('text'), 'Resume')
-        game.action.invoke()
+        self.assertEqual(game.action.cget('text'), 'Pause')
         self.draw(1, 1)
         self.assertEqual(game.grid.pixels[33], '#FFFFFF')
+        game.action.invoke()
+        self.assertFalse(game.running)
 
     def test_requirements_before_start_and_repeat_after_menu(self):
         game = self.game

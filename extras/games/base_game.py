@@ -5,6 +5,7 @@ from tkinter import ttk
 
 class BaseGame:
     instructions = ''
+    pause_on_focus_loss = True
 
     def __init__(self, host, key):
         self.host = host

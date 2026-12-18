@@ -12,6 +12,7 @@ from .studio import Studio
 
 
 class Game(BaseGame):
+    pause_on_focus_loss = False
     instructions = (
         'Choose Free draw or a commission, then click Start.\n\n'
         'Drag the pencil to paint. Empty cells look white. Paint with Snow to count '
@@ -188,12 +189,6 @@ class Game(BaseGame):
             return
         if value:
             self.use_custom(value)
-        if self.mode == 'paused':
-            # A native picker can trigger the launcher's ordinary focus pause.
-            message = f'Custom color {self.color} selected.' if value else 'Color unchanged.'
-            self.show_panel(f'{message}\n\nClick Resume to continue.')
-            tk.Frame(self.panel, width=72, height=32, bg=self.color,
-                     highlightthickness=1, highlightbackground='#778899').pack(expand=True)
 
     def set_background(self):
         self.studio.png_background = self.background.get()

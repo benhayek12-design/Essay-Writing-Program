@@ -46,6 +46,61 @@ class FishTests(unittest.TestCase):
                     counts = Counter(self.waters.bite(location, period, Roll(i))[0] for i in range(100))
                     self.assertEqual({tier: counts[tier] for tier in TIERS}, CONFIG['rarity_percent'][location])
 
+    def test_weather_changes_exact_bite_buckets_without_changing_time_or_location(self):
+        for weather, delta in CONFIG['weather_rarity_delta'].items():
+            for place in LOCATIONS:
+                expected = {tier: CONFIG['rarity_percent'][place][tier]+delta[tier] for tier in TIERS}
+                for period in ('day', 'night'):
+                    with self.subTest(weather=weather, place=place, period=period):
+                        rolls = [self.waters.bite(place, period, Roll(i), weather) for i in range(100)]
+                        actual = Counter(tier for tier, _ in rolls)
+                        self.assertEqual(expected, {tier: actual[tier] for tier in TIERS})
+                        active = {f['name'] for f in CONFIG['fish'] if f['location'] == place
+                                  and f['active'] in (period, 'both')}
+                        self.assertTrue(all(fish['species'] in active for _, fish in rolls))
+        bad = dict(CONFIG['weather_rarity_delta'])
+        bad['rain'] = dict(bad['rain'], common=1)
+        with self.assertRaises(ValueError):
+            Waters(dict(CONFIG, weather_rarity_delta=bad))
+
+    def test_roll_uses_weather_at_bite_and_active_clock(self):
+        game = Fishing(Progress(), CONFIG, Roll(61))
+        self.assertEqual(game.weather, 'clear')
+        game.tick(148, False)
+        self.assertEqual(game.weather, 'wind')
+        hook(game)
+        self.assertEqual(game.weather, 'rain')
+        self.assertEqual(game.line['rarity'], 'uncommon')
+        game.restart()
+        game.tick(74, False)
+        self.assertEqual(game.weather, 'fog')
+        game.tick(375, False)
+        self.assertEqual((game.clock, game.weather), (0, 'clear'))
+
+    def test_jumping_fish_only_boosts_a_cast_at_the_active_spot(self):
+        settings = CONFIG['jump']
+        hits = 0
+        for roll in range(100):
+            game = Fishing(Progress(), CONFIG, Roll(roll))
+            self.assertIsNone(game.jump)
+            game.tick(settings['first_seconds'], False)
+            spot, age = game.jump
+            self.assertEqual(age, 0)
+            for miss in (None, (spot+1) % 3):
+                game.cast(miss)
+                self.assertEqual(game.line['wait'], CONFIG['bite_seconds'][0])
+                game.restart()
+            game.cast(spot)
+            if game.line['wait'] == settings['early_bite_seconds'][0]:
+                hits += 1
+            self.assertEqual(game.line['spot'], spot)
+            game.restart()
+            game.tick(settings['window_seconds'], False)
+            self.assertIsNone(game.jump)
+            game.cast(spot)
+            self.assertEqual(game.line['wait'], CONFIG['bite_seconds'][0])
+        self.assertEqual(hits, settings['early_bite_percent'])
+
     def test_twenty_unique_species_and_all_reachable_at_both_size_limits(self):
         catalog = {fish['name']: fish for fish in self.waters.fish}
         self.assertEqual(len(catalog), 20)
@@ -122,6 +177,18 @@ class TensionTests(unittest.TestCase):
         self.assertEqual(game.phase, 'fight')
         game.tick(CONFIG['bite_grace_seconds'], False)
         self.assertEqual((game.line['tension'], game.line['reeled']), (50, 0))
+
+    def test_shadow_pull_tracks_the_tug_in_the_tension_integral(self):
+        game = self.game
+        hook(game)
+        level = CONFIG['difficulty'][game.line['rarity']]
+        for fraction, direction in [(0.25, 1), (0.75, -1)]:
+            game.line.update(elapsed=CONFIG['bite_grace_seconds'] + CONFIG['tug_period_seconds']*fraction,
+                             tension=50)
+            self.assertAlmostEqual(game.pull, direction)
+            game.tick(0.001, True)
+            rate = (game.line['tension']-50)/0.001 - CONFIG['hold_per_second']*level['speed']
+            self.assertAlmostEqual(rate, game.pull*level['tug_per_second'], places=3)
 
     def test_holding_snaps_and_releasing_loses_without_credit(self):
         for held, outcome in [(True, 'snapped'), (False, 'escaped')]:
@@ -243,6 +310,16 @@ class SaveTests(unittest.TestCase):
             self.reload()
         self.assertEqual(self.game.log['Copper Darter'], dict(count=3, largest=19))
         self.assertEqual(len(self.game.progress.inventory.snapshot()['fish']), 2)
+
+    def test_catch_card_flags_only_first_or_strictly_larger_fish_even_after_reload(self):
+        for upper, best in [(False, True), (False, False), (True, True), (False, False)]:
+            self.game.rng = Roll(0, upper=upper)
+            hook(self.game)
+            land(self.game)
+            self.assertIs(self.game.line['new_record'], best)
+            self.reload()
+            self.assertIs(self.game.line['new_record'], best)
+            self.game.decide(True)
 
     def test_invalid_round_and_log_fall_back_to_backup(self):
         hook(self.game)
