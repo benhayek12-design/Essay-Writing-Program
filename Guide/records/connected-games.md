@@ -121,3 +121,42 @@ Windows desktop, Python 3.15, December 18, 2026. The focused commands listed und
 | Mean | 1.331 | 53.49 | 12.812 | 37.86 | 15.99 | 21.39 | — |
 
 The initial always-fast animation used 19.69% of one core in the child. The final [scene](../../extras/games/deep_catch/scene.py) moves distant elements less often and uses at most 12 updates per second between fights and 30 during reeling. Benchmark instrumentation also changed to remove a test-only mock import from the parent. The measurements include driver overhead.
+
+## Phase 4 — Harbor Town
+
+The [town](../../extras/games/harbor_town/game.py) starts with a free fish stand and local customers. Select a building on the [waterfront](../../extras/games/harbor_town/wharf.py) to open it, set prices, hire staff or buy upgrades. The [stock panel](../../extras/games/harbor_town/stock.py) accepts kept catches, published Pixel Studio drawings, basic fish and three [sample prints](../../extras/games/harbor_town/samples.py). A stand or restaurant customer consumes the first queued fish and pays an extra 100% or 150% of its value, respectively. An aquarium fish or gallery picture stays on display until withdrawn.
+
+Moving an item takes its ID and contents out of the available inventory. Withdrawing it restores that same ID. The [save checks](../../extras/games/harbor_town/__init__.py) reject duplicate placements, including duplicates in inventory. Drawing files remain in the drawings folder. A restart asks before clearing only the shift clock and receipts counter. Purchases, coins, exhibits, queue order and partial earnings persist.
+
+The [economy](../../extras/games/harbor_town/economy.py) advances one second per active callback, at least a second apart. It stores no wall-clock timestamp. A delayed callback advances once. Pausing, losing focus, switching games and closing the window stop income. Saving occurs on transactions, every 30 active seconds and when leaving.
+
+### Balance and progression
+
+Edit `harbor_town` in [settings.json](../../extras/games/settings.json) and reopen Games. The `buildings` entries contain purchase costs, starting and allowed prices, demand, capacity, staff and upgrade effects. Keep the stand free and `no_demand_price` above `max_price`. Base traffic plus staff and upgrade bonuses is multiplied by (no-demand price minus current price) divided by (no-demand price minus starting price). Customers decrease at every higher price. The stand and restaurant use `fish_percent` for extra sales. The three `*_income_per_10_min` rates control exhibits. Shop terms are under `basic_fish` and `sample_art_cost`. Fish values in Deep Catch and commission rewards in Pixel Studio are unchanged.
+
+Run `python -B -S tests/games/estimate_town.py` for the [simulation](../../tests/games/estimate_town.py). These are cumulative estimates from zero coins, at default prices with instant menu changes. The mixed route cycles through two minutes each of Harbor Town, Deep Catch and Pixel Studio. It assumes 959 coins per ten fishing minutes from selling catches and one completed commission per two studio minutes, cycling all 15 briefs. The player opens the gallery, restaurant and aquarium in that order, then buys the cheapest available improvement first. The mixed route hangs originals as space opens. The standalone route buys all three shop prints and stocks the aquarium with basic fish.
+
+| Milestone | Mixed play | Harbor Town alone |
+| --- | ---: | ---: |
+| Fish stand | Free at start | Free at start |
+| Gallery | 24 min | 26 min 40 s |
+| Restaurant | 48 min | 59 min 54 s |
+| Aquarium | 1 h 13 min 20 s | 1 h 27 min 46 s |
+| All buildings, eight staff and eight upgrades | 4 h | 3 h 16 min 45 s including final fish |
+
+Each original earns 120 per ten active town minutes. Each print or aquarium fish earns 20. With 15 originals, five minutes in town earn 900 from the wall. At the assumed pace five minutes of repeat commissions average 57.33 (2.5 commissions at 344 per 15). That gives 957.33 art-related coins per ten minutes, excluding ordinary building receipts. With a fully developed town and six aquarium fish the same split grosses 2,624.33 including ordinary receipts. Only the active game pays.
+
+Harbor Town alone grosses 450 per ten minutes initially, 1,572 on average through the standalone simulation (30,933 in 196.75 minutes), and 3,394 when fully developed with three prints and six aquarium fish. These figures exclude purchase expenses and optional fish sale bonuses. Menu time, changing prices, different purchase order and drawing pace can change actual results.
+
+### Phase 4 verification
+
+Windows desktop, Python 3.15, December 18, 2026. The focused commands under Verification passed 86 tests with zero skips. The ten [town rule checks](../../tests/games/test_harbor_town.py) also passed with site packages disabled. They cover progression on both routes, price effects, affordability, one-time consumption, exhibit payouts, backup recovery, queue order, reloads and offline time. Six [Tk checks](../../tests/games/test_town_ui.py) cover all three games in one session, saved exhibits, pricing, timers, pause, menu return and restart. The [child probe](../../tests/games/test_launcher.py) loaded all three without importing Essay Writer, pywin32 or python-docx. Inspected the locked building, stand, restaurant and full gallery on a 1152 × 720 desktop. Native Word concurrency and the full regression suite remain for Phase 5.
+
+`python -B tests/games/measure_deep_catch.py --town` runs the [paired benchmark](../../tests/games/measure_deep_catch.py) with the real idle writer and an active fully upgraded town. Each 30-second trial used fresh temporary storage, a full aquarium and a visible gallery with 15 generated drawings and three prints. The driver kept the child active regardless of desktop focus. Each run recorded 30 ticks and 250 coins. CPU is process time as a percentage of one logical core. Memory is average working set sampled every 250 ms.
+
+| Trial | Essay CPU % | Essay MiB | Games CPU % | Games MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1.249 | 53.26 | 1.093 | 38.81 |
+| 2 | 0.725 | 53.20 | 1.191 | 38.80 |
+| 3 | 0.672 | 53.16 | 1.034 | 39.12 |
+| Mean | 0.882 | 53.21 | 1.106 | 38.91 |

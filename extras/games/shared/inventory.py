@@ -44,6 +44,21 @@ class Inventory:
     def take(self, key):
         return self._fish.pop(key)
 
+    def take_drawing(self, key):
+        return self._drawings.pop(key)
+
+    def put_back(self, key, item):
+        """Return an exhibit or an unsold catch with its original identity."""
+        check_id(key)
+        if key in self._fish or key in self._drawings:
+            raise ValueError('Item already in inventory.')
+        if isinstance(item, list):
+            check_drawing(item)
+            self._drawings[key] = item.copy()
+        else:
+            check_fish(item)
+            self._fish[key] = item.copy()
+
     def sell(self, key, wallet):
         item = self.take(key)
         wallet.earn(item['value'])
@@ -55,9 +70,12 @@ class Inventory:
         self._drawings[key] = pixels.copy()
         return key
 
+    def available(self, category):
+        items = {'fish': self._fish, 'drawings': self._drawings}[category]
+        return {key: item.copy() for key, item in items.items()}
+
     def snapshot(self):
-        return {'fish': {k: v.copy() for k, v in self._fish.items()},
-                'drawings': {k: v.copy() for k, v in self._drawings.items()}}
+        return {category: self.available(category) for category in ('fish', 'drawings')}
 
     @classmethod
     def restore(cls, data):
@@ -72,4 +90,6 @@ class Inventory:
                 check_id(key)
                 check(item)
                 target[key] = item.copy()
+        if result._fish.keys() & result._drawings.keys():
+            raise ValueError('Duplicate inventory item.')
         return result

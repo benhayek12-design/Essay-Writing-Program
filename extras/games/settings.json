@@ -63,5 +63,62 @@
       {"name":"Sunken Opal",    "rarity":"legendary", "location":"reef",       "active":"both",  "cm":[80,150], "value":96},
       {"name":"Abyss Monarch",  "rarity":"legendary", "location":"deep_water", "active":"both",  "cm":[135,240],"value":104}
     ]
+  },
+  "harbor_town": {
+    "basic_fish": {"name":"Bay Sprat", "cost":6, "value":8, "size":12},
+    "sample_art_cost": 60,
+    "sample_income_per_10_min": 20,
+    "drawing_income_per_10_min": 120,
+    "fish_income_per_10_min": 20,
+    "buildings": {
+      "stand": {
+        "name":"Fish stand", "cost":0, "price":5, "min_price":2, "max_price":9,
+        "no_demand_price":10, "customers_per_10_min":90, "fish_percent":100, "slots":5,
+        "staff":[
+          {"name":"Mira, fishmonger", "cost":450, "customers":20},
+          {"name":"Sol, vendor", "cost":1300, "customers":24}
+        ],
+        "upgrades":[
+          {"name":"Ice counter", "cost":650, "customers":18, "slots":3},
+          {"name":"Market canopy", "cost":1650, "customers":28, "slots":4}
+        ]
+      },
+      "gallery": {
+        "name":"Art gallery", "cost":1200, "price":6, "min_price":2, "max_price":11,
+        "no_demand_price":12, "customers_per_10_min":25, "slots":6,
+        "staff":[
+          {"name":"Pia, guide", "cost":900, "customers":14},
+          {"name":"Kit, curator", "cost":2100, "customers":24}
+        ],
+        "upgrades":[
+          {"name":"Print wall", "cost":1500, "customers":12, "slots":6},
+          {"name":"Skylight wing", "cost":2300, "customers":20, "slots":6}
+        ]
+      },
+      "restaurant": {
+        "name":"Restaurant", "cost":2000, "price":10, "min_price":4, "max_price":18,
+        "no_demand_price":20, "customers_per_10_min":42, "fish_percent":150, "slots":4,
+        "staff":[
+          {"name":"Leo, cook", "cost":700, "customers":11},
+          {"name":"Nori, chef", "cost":1900, "customers":17}
+        ],
+        "upgrades":[
+          {"name":"Grill", "cost":1100, "customers":10, "slots":3},
+          {"name":"Terrace", "cost":2200, "customers":20, "slots":5}
+        ]
+      },
+      "aquarium": {
+        "name":"Aquarium", "cost":3000, "price":8, "min_price":3, "max_price":15,
+        "no_demand_price":16, "customers_per_10_min":25, "slots":2,
+        "staff":[
+          {"name":"Ray, keeper", "cost":1100, "customers":12},
+          {"name":"Iris, biologist", "cost":2300, "customers":22}
+        ],
+        "upgrades":[
+          {"name":"Tide pool", "cost":1500, "customers":10, "slots":2},
+          {"name":"Ocean tunnel", "cost":2850, "customers":24, "slots":2}
+        ]
+      }
+    }
   }
 }

@@ -31,7 +31,7 @@ class Progress:
             raise ValueError('Invalid game save.')
         result = cls(data['coins'])
         result.inventory = Inventory.restore(data['inventory'])
-        validate_states(data['games'])
+        validate_states(data['games'], data['inventory'])
         result.games = data['games']
         return result
 

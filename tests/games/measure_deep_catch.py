@@ -1,4 +1,4 @@
-"""Three Windows desktop trials with live Tk windows and isolated storage."""
+"""Three Windows desktop trials with isolated storage. Use --town for Harbor Town."""
 import json
 import os
 from pathlib import Path
@@ -13,6 +13,28 @@ sys.path.insert(0, str(ROOT))
 SECONDS = 30
 
 
+def stock_town(game):
+    """Benchmark a mature town with a full gallery, six fish and all upgrades."""
+    from extras.games.harbor_town.samples import PRINTS, print_pixels
+
+    town = game.town
+    town.wallet.earn(50000)
+    for name in town.plans:
+        town.open(name)
+        for group in ('staff', 'upgrades'):
+            while town.buy(name, group):
+                pass
+    for _ in PRINTS:
+        town.place('gallery', town.buy_print())
+    for i in range(town.capacity('gallery') - len(PRINTS)):
+        pixels = print_pixels(PRINTS[i % len(PRINTS)])
+        pixels[i] = '#123456'
+        town.place('gallery', town.inventory.finish_drawing(pixels))
+    for _ in range(town.capacity('aquarium')):
+        town.place('aquarium', town.buy_fish())
+    game.select('gallery')
+
+
 def play(channel, location):
     """Test driver runs only inside the normal windowless, site-disabled child."""
     from extras.games import launcher
@@ -20,6 +42,12 @@ def play(channel, location):
     class Trial(launcher.Launcher):
         def __init__(self, root, signals, storage, settings):
             super().__init__(root, signals, storage, settings)
+            if location.startswith('town'):
+                self.play('harbor_town')
+                stock_town(self.game)
+                self.game.start()
+                (storage.directory / 'ready').touch()
+                return
             self.play('deep_catch')
             game = self.game
             game.travel(location)
@@ -64,8 +92,11 @@ def play(channel, location):
             self.root.after(200, self.control)
 
         def close(self):
-            stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
-                     self.fight_frames / self.fight_seconds]
+            if location.startswith('town'):
+                stats = [self.game.state['seconds'], self.game.state['earned']]
+            else:
+                stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
+                         self.fight_frames / self.fight_seconds]
             (self.storage.directory / 'stats.json').write_text(json.dumps(stats))
             super().close()
 
@@ -132,7 +163,14 @@ def measure(location):
         handles[1].Close()
         if child.wait(timeout=15) != 0:
             raise RuntimeError('Game process failed.')
-    frames, animation, minimum, coins, fight_fps = json.loads((folder / 'stats.json').read_text())
+    stats = json.loads((folder / 'stats.json').read_text())
+    if location.startswith('town'):
+        ticks, coins = stats
+        assert SECONDS - 2 <= ticks <= SECONDS + 1 and coins > 0
+        print(location, 'ticks', ticks, 'coins', coins)
+        print('RESULT', usage[0], working[0], usage[1], working[1])
+        return
+    frames, animation, minimum, coins, fight_fps = stats
     assert animation >= SECONDS - 0.5 and minimum >= 1 / 30 and coins > 0
     print(location, 'coins', coins, 'animation seconds', round(animation, 2), 'peak FPS', round(1 / minimum, 2))
     print('RESULT', usage[0], working[0], usage[1], working[1], frames / animation, fight_fps)
@@ -147,12 +185,13 @@ if __name__ == '__main__':
         from statistics import mean
 
         rows = []
-        for place in ('dock', 'reef', 'deep_water'):
+        town = '--town' in sys.argv
+        for place in (('town1', 'town2', 'town3') if town else ('dock', 'reef', 'deep_water')):
             with tempfile.TemporaryDirectory() as temp:
                 trial = subprocess.run([sys.executable, '-B', __file__, 'measure', place], text=True,
                                        env=dict(os.environ, LOCALAPPDATA=temp), stdout=subprocess.PIPE,
                                        check=True, timeout=85)
                 print(trial.stdout, flush=True)
                 rows.append(list(map(float, trial.stdout.split('RESULT ')[1].split())))
-        print('Mean (writer CPU %, MiB, games CPU %, MiB, overall FPS, reeling FPS):',
+        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', overall FPS, reeling FPS)'),
               *(round(mean(column), 3) for column in zip(*rows)))
