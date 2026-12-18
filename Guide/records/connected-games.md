@@ -48,3 +48,36 @@ During a combined desktop check, Word typed in the background. Windows declined 
 The three tracked integration files had returned to their original versions while the new games package remained on disk. The cause is unknown. Restored the controller, Word activity reporting, exit handling and shortcut tests. The [desktop test](../../tests/games/test_launcher.py) now sends clicks to the actual header widgets, checks window reuse, terminates the child and reopens it through the same shortcut.
 
 Reran the focused suite above on Windows with isolated storage. All 29 passed with zero skips. The desktop crash and relaunch test also passed separately under the default pyw.exe, which selected Python 3.15 pythonw.exe with no console. The [recovery patch](phase-1-launcher.patch) covers only the three tracked integration files for the original revision ee7039f. It requires the extras/games package. Both git apply --check --cached against the original index and git apply --check --reverse against the repaired working files passed.
+
+## Phase 2 · Pixel Studio
+
+The user confirmed the Phase 1 focus pause and shutdown checks. Pixel Studio runs in the existing Windows child process. The Windows entry point, process controller, CMD launcher and Mac edition are unchanged from the start of this phase.
+
+### Drawing and rewards
+
+Select Pixel Studio, choose a project, read its rules and click Start. First Beacon accepts one 32-cell row of Ink and 20 Sun cells in the next row. Submitting it pays 40 coins once and 10 coins on each later completion. Each paid submission saves a finished drawing and clears the canvas and history. Free draw keeps the canvas after Save artwork. Projects share one draft. Leaving or closing saves that draft without submitting it.
+
+- [Canvas edits](../../extras/games/pixel_studio/canvas_model.py) group a drag into one step, interpolate the sampled points and fill only horizontally or vertically connected cells. Undo and redo each hold up to 50 edits in memory. [Tk controls](../../extras/games/pixel_studio/game.py) update only affected rectangles and use no gameplay timer.
+- [Project selection](../../extras/games/pixel_studio/projects.py) and scoring share the [commission rules](../../extras/games/pixel_studio/commissions.py). Coverage counts occupied cells out of 1,024, using inclusive bounds. Colors exclude transparent cells. The outer edge is the one-cell perimeter. The other zones split the canvas into equal halves.
+- In [settings.json](../../extras/games/settings.json), edit `pixel_studio.rewards` by commission key. The rates `first_percent` and `repeat_percent` are 100 and 25 percent of the base reward. Fractions round down to whole coins. The supplied amounts are multiples of four. Close and reopen Games to reload settings.
+- [Studio](../../extras/games/pixel_studio/studio.py) publishes a JSON file and [512 × 512 RGBA PNG](../../extras/games/pixel_studio/png_export.py) with matching IDs in `%LOCALAPPDATA%\EssayWriterGames\drawings\`. Drawings folder opens this directory. Each cell in the 32 × 32 grid becomes a solid 16 × 16 block. The shared save stores finished pixels for the future gallery, completion counts, current project and unfinished draft. The [package validator](../../extras/games/pixel_studio/__init__.py) lets the shared save manager recover a bad draft or invalid completion counts from backup.
+
+### Phase 2 idle measurements
+
+Windows desktop, Python 3.15.2, December 18, 2026. The [benchmark](../../tests/games/measure_performance.py) retained the Phase 1 sampling method. Use `python -B tests/games/measure_performance.py --idle-only` for three five-second trials and `--long-idle` for three thirty-second trials. Each launch used a fresh temporary settings directory. Both modes verify that the game controller and game modules remain unloaded. No Word task ran in these trials.
+
+| Revision | Seconds per trial | CPU % of one logical core, trials 1–3 | Mean CPU % | Working set MiB, trials 1–3 | Mean MiB |
+| --- | ---: | --- | ---: | --- | ---: |
+| Phase 1 historical | 5 | 1.504, 0.622, 0.598 | 0.908 | 52.35, 52.47, 52.25 | 52.357 |
+| Before Pixel Studio, 2efb377 | 5 | 1.801, 0.936, 2.694 | 1.810 | 52.34, 52.28, 52.36 | 52.327 |
+| Phase 2 | 5 | 0.602, 0.903, 3.003 | 1.503 | 52.04, 52.20, 52.31 | 52.183 |
+| Phase 1 rerun, c76835e | 30 | 1.762, 1.870, 1.709 | 1.780 | 52.09, 52.30, 52.38 | 52.255 |
+| Phase 2 | 30 | 1.817, 1.505, 1.509 | 1.610 | 52.15, 52.25, 52.03 | 52.144 |
+
+One short Phase 2 CPU trial exceeded the historical maximum. To check this, the same long benchmark also ran against a temporary copy of the original app from `git show c76835e:Essay_Writer_V19.py`. That revision itself exceeded the historical maximum in all three longer trials. Phase 2 had lower average CPU and working set in both current comparisons. The historical CPU range is not a reliable bound for individual runs. No specific cause for the spike was established.
+
+### Phase 2 checks
+
+The focused suite listed under Verification passed all 50 tests with zero skips on Windows. It included 21 new [rules and file checks](../../tests/games/test_pixel_studio.py) and [Tk checks](../../tests/games/test_pixel_ui.py). Each of 15 commissions was tested at its rule boundaries and completed three times across reloads. Tests also covered undo and redo limits, changed-cell rendering, transparency, all PNG blocks and checksums, recovery after failed saves, and resuming an unfinished drawing. The windowless child probe opened Pixel Studio without loading Essay Writer, pywin32 or python-docx. Inspected the project chooser and drawing screen on a 1152 × 720 desktop. Full document regression and native Word checks remain scheduled for Phase 5.
+
+To run only Pixel Studio without site packages, use `python -B -S -m unittest discover -s tests/games -p "test_pixel*.py" -v` on a Windows desktop.

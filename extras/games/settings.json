@@ -1,4 +1,25 @@
 {
   "starting_coins": 0,
-  "debug": false
+  "debug": false,
+  "pixel_studio": {
+    "first_percent": 100,
+    "repeat_percent": 25,
+    "rewards": {
+      "beacon": 40,
+      "shell": 48,
+      "kite": 56,
+      "tide": 60,
+      "grove": 64,
+      "flag": 72,
+      "postcard": 80,
+      "moon": 88,
+      "glass": 96,
+      "shallows": 104,
+      "blossom": 112,
+      "fog": 120,
+      "reef": 132,
+      "festival": 144,
+      "harbor": 160
+    }
+  }
 }

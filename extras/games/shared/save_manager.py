@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from ..registry import validate_states
 from .inventory import Inventory
 from .wallet import Wallet
 
@@ -30,6 +31,7 @@ class Progress:
             raise ValueError('Invalid game save.')
         result = cls(data['coins'])
         result.inventory = Inventory.restore(data['inventory'])
+        validate_states(data['games'])
         result.games = data['games']
         return result
 
@@ -80,5 +82,11 @@ class SaveManager:
                 replace_file(self.backup, raw)
             return
         replace_file(self.backup, self._previous or raw)
-        replace_file(self.primary, raw)
+        try:
+            replace_file(self.primary, raw)
+        except OSError:
+            # A first-ever failed submission must not grant its reward via recovery.
+            if self._previous is None:
+                self.backup.unlink(missing_ok=True)
+            raise
         self._previous = raw

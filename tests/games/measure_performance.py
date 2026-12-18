@@ -1,4 +1,4 @@
-"""Windows desktop benchmark. Run from the repository root with the games closed."""
+"""Windows benchmark. --idle-only skips Word. --long-idle uses 30 seconds and skips Word."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 import time
 
 
-def trial(start):
+def trial(start, idle_seconds):
     import Essay_Writer_V19 as writer
 
     root = writer.tk.Tk()
@@ -15,7 +15,7 @@ def trial(start):
     app.include_title_page.set(False)  # Skip the interactive date dialog.
     root.update()
     startup = (time.perf_counter() - start) * 1000
-    assert not any(name.startswith('extras.games') for name in sys.modules)
+    assert not any(name.startswith('extras.game') for name in sys.modules)
 
     import win32api
     import win32process
@@ -28,19 +28,24 @@ def trial(start):
             root.update()
             time.sleep(0.02)
 
-    def sample():
+    def sample(seconds=5):
         memory = []
         cpu = time.process_time()
         begin = time.perf_counter()
-        while time.perf_counter() - begin < 5:
+        while time.perf_counter() - begin < seconds:
             memory.append(win32process.GetProcessMemoryInfo(process)['WorkingSetSize'])
             pump(0.25)
         usage = 100 * (time.process_time() - cpu) / (time.perf_counter() - begin)
         return usage, sum(memory) / len(memory) / 2**20
 
     pump(1)
-    idle = sample()
+    idle = sample(idle_seconds or 5)
     print(f'Startup {startup:.1f} ms, idle {idle[0]:.3f}% {idle[1]:.2f} MiB', flush=True)
+    if idle_seconds:
+        assert app.game_window is None and not any(name.startswith('extras.game') for name in sys.modules)
+        root.destroy()
+        print('RESULT', startup, *idle)
+        return
     app.current_title.set('Performance sample')
     app.essay.insert('1.0', 'A small boat came into the harbor. ' * 40)
     app.choose_path = lambda title: str(writer.APP_DIR / 'sample.docx')
@@ -78,18 +83,20 @@ def trial(start):
 
 
 if __name__ == '__main__':
+    idle_seconds = {'--idle-only': 5, '--long-idle': 30}.get(sys.argv[1]) if len(sys.argv) > 1 else None
+    flags = [sys.argv.pop(1)] if idle_seconds else []
     if len(sys.argv) == 2:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-        trial(float(sys.argv[1]))
+        trial(float(sys.argv[1]), idle_seconds)
     else:
         rows = []
         for _ in range(3):
             with tempfile.TemporaryDirectory() as directory:
                 env = dict(os.environ, LOCALAPPDATA=directory)
-                result = subprocess.run([sys.executable, '-B', __file__, str(time.perf_counter())],
+                result = subprocess.run([sys.executable, '-B', __file__, *flags, str(time.perf_counter())],
                                         env=env, stdout=subprocess.PIPE, text=True)
                 print(result.stdout, flush=True)
                 result.check_returncode()
                 rows.append(list(map(float, result.stdout.split('RESULT ')[1].split())))
-        print('Mean (ms, idle CPU %, MiB, typing CPU %, MiB):',
+        print('Mean (ms, idle CPU %, MiB):' if idle_seconds else 'Mean (ms, idle CPU %, MiB, typing CPU %, MiB):',
               *(round(sum(column) / len(rows), 3) for column in zip(*rows)))

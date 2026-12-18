@@ -2,7 +2,7 @@
 from importlib import import_module
 
 
-GAMES = {}
+GAMES = {'pixel_studio': 'Pixel Studio'}
 
 
 def entries(settings):
@@ -14,3 +14,12 @@ def entries(settings):
 
 def load_game(key):
     return import_module(f'.{key}.game', __package__).Game
+
+
+def validate_states(states):
+    """Only registered packages can validate their part of a shared save."""
+    for key in GAMES.keys() & states.keys():
+        package = import_module(f'.{key}', __package__)
+        validate = getattr(package, 'validate_state', None)
+        if validate:
+            validate(states[key])
