@@ -33,7 +33,7 @@ Choose the rule for the behavior you are changing.
 - [Live typing recovery](live-resume.md)
 - [Live text checkpoints](references-checkpoints.md)
 - [Sitting recovery](sitting-resume.md)
-- [Sitting plan version 8](plan-version.md)
+- [Sitting plan versions 8 and 9](plan-version.md)
 - [Local storage formats](local-state.md)
 
 ## Diagnostics and the interface

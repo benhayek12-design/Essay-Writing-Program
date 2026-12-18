@@ -7,4 +7,4 @@ type: reference
 
 [Local state](local-state.md)
 
-[Version 8 plan rules](plan-version.md) · [Working files](working-copies.md)
+[Sitting plan rules](plan-version.md) · [Working files](working-copies.md)

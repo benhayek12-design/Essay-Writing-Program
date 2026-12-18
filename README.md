@@ -38,6 +38,8 @@ On Windows, Part 2 uses the countdown, typing speed, variation, correction mode,
 
 Start, Draft in Sittings, Preview, and Save Complete share the same layout and text preparation. New documents use curly apostrophes in prose contractions and possessives. Quoted text, URLs, citations, references, and title-page fields retain their supplied punctuation. Resumed drafts use the text rules from when they started.
 
+For works by the same author in the same year, enter the same suffix in the citation and reference, as in `Lee (2026a)`, `(Lee, 2026b)` and `Lee, A. (2026b). Second study.` All writing modes, including Part 2, preserve one or two letters exactly as entered, including `2026B` and `2026aa`. No setting is needed.
+
 Start keeps the five-minute checkpoint interval. When a save is due, it looks for a nearby sentence or paragraph end and falls back to a whole-word boundary. The correction setting allows a small number of temporary substitutions in body prose in Word's working copy. The app checks and restores those characters before saving. It skips substitutions while Track Changes or AutoSave is enabled.
 
 Text review runs automatically. Start checks the entered text at checkpoints, at halfway, and before References when present. It checks again at the final save. Clear single-character typing errors are repaired against the supplied text. Unclear differences pause for review in Word and leave the previous verified save available. Mixed apostrophes in ordinary prose appear once in Diagnostics.
@@ -104,6 +106,10 @@ Lee, A. (2024). Sample reference entry. https://example.com/references
 ```
 
 ## Tasks
+
+- [ ] On macOS, preview and save a paper with `O'Neil (2026B)` and `(O'Neil, 2026a)`. Check both dates and the author's apostrophe after replacing the reference list in Part 2.
+
+- [ ] Investigate the native Word body alignment check after a centered heading and table. The original regression test also reads an unspecified alignment instead of explicit left alignment on this Windows host.
 
 - [ ] On a Windows desktop with PowerPoint, run Office Experiment against a disposable .pptx for five minutes. Check the before-and-after editing minutes, repeat with Stop and save, and reopen the deck to check its slides and speaker notes.
 

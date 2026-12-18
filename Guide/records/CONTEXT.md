@@ -5,6 +5,7 @@ Keep change-specific plans, handoffs, and verification evidence here. Use the [c
 | Record | Contents |
 | --- | --- |
 | [Workspace check](check.md) | Latest layout verification |
+| [Citation year suffixes](citation-years.md) | Citation and reference handling in both editions, including sitting recovery |
 | [Protected file hashes](workspace-files.sha256) | SHA-256 values and paths relative to the workspace root |
 | [Prior verification](prior-runs.md) | Part 2 regression results and host coverage |
 | [Mac archive comparison](mac-package.md) | Results for the existing release ZIP |

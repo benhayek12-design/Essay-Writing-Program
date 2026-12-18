@@ -74,13 +74,19 @@ WORD_TOKENS = re.compile(r"\w+(?:['’\-]\w+)*|[^\w\s]|\s+")
 STRAIGHT_APOSTROPHE = re.compile(r"(?<=[^\W\d_])'(?=[^\W\d_])")
 REFERENCES_HEADING = re.compile(r'^\s*(?:#{1,3}\s+)?\*{0,2}\s*References\s*\*{0,2}\s*$',
                                  re.IGNORECASE)
-AUTHOR_DATE_CITATION = re.compile(r'\([^()\n]*\b(?:19|20)\d{2}[a-z]?\b[^()\n]*\)')
-APA_DATE = r'(?:(?:1[5-9]|20|21)\d{2}[a-z]?\b|n\.\s*d\.|in press\b)'
-APA_CITATION = re.compile(r'\((?:[^()\n]|\([^()\n]*\))*?\b' + APA_DATE +
-                          r'(?:[^()\n]|\([^()\n]*\))*\)', re.IGNORECASE)
+APA_DATE = r'(?:(?:1[5-9]|20|21)\d{2}[A-Za-z]{0,2}\b|n\.\s*d\.|in press\b)'
 AUTHOR_NAME = r"[A-Z][\w'’\-]*"
-NARRATIVE_AUTHOR = re.compile(
-    rf'\b{AUTHOR_NAME}(?:\s+(?:and|&)\s+{AUTHOR_NAME}|\s+et al\.)?(?=\s*\({APA_DATE})')
+NARRATIVE_NAME = rf'\b{AUTHOR_NAME}(?:\s+(?:and|&)\s+{AUTHOR_NAME}|\s+et al\.)?'
+PARENTHETICAL = r'\((?:[^()\n]|\([^()\n]*\))*?\b{}(?:[^()\n]|\([^()\n]*\))*\)'
+APA_CITATION = re.compile(PARENTHETICAL.format(APA_DATE), re.IGNORECASE)
+NARRATIVE_AUTHOR = re.compile(rf'{NARRATIVE_NAME}\s*\({APA_DATE}')
+REFERENCE_ENTRY = re.compile(rf'^\s*{AUTHOR_NAME},\s+[A-Z]\.[^()\n]*\({APA_DATE}[^()\n]*\)(?:\.|\s*$)')
+
+# Earlier sittings need the original punctuation and boundaries to resume at the saved step.
+LEGACY_AUTHOR_DATE = re.compile(r'\([^()\n]*\b(?:19|20)\d{2}[a-z]?\b[^()\n]*\)')
+V8_DATE = r'(?:(?:1[5-9]|20|21)\d{2}[a-z]?\b|n\.\s*d\.|in press\b)'
+V8_CITATION = re.compile(PARENTHETICAL.format(V8_DATE), re.IGNORECASE)
+V8_NARRATIVE = re.compile(rf'{NARRATIVE_NAME}(?=\s*\({V8_DATE})')
 QUOTED_TEXT = re.compile(r'''"[^"]*"|“[^”]*”|(?<![^\s([{—–])'(?=\S).*?'(?!\w)|‘.*?’(?!\w)''',
                          re.DOTALL)
 PROSE_APOSTROPHE = re.compile(r"(?<=[^\W\d_])'(?=[^\W\d_])|(?<=s)'(?!\w)", re.IGNORECASE)
@@ -105,7 +111,8 @@ def url_spans(text, *, trim_markup=True):
             yield start, start + len(link)
 
 
-def smarten_essay_apostrophes(raw, title='', *, legacy=False, tables=True, infer_headings=False):
+def smarten_essay_apostrophes(raw, title='', *, legacy=False, tables=True, infer_headings=False,
+                              legacy_citations=False):
     """Use typographic apostrophes in prose and preserve source text."""
     lines = raw.splitlines(keepends=True)
     protected_lines = set()
@@ -130,9 +137,9 @@ def smarten_essay_apostrophes(raw, title='', *, legacy=False, tables=True, infer
             break
         if legacy:
             protected = list(url_spans(line))
-            protected.extend(match.span() for match in AUTHOR_DATE_CITATION.finditer(line))
+            protected.extend(match.span() for match in LEGACY_AUTHOR_DATE.finditer(line))
         else:
-            protected = research_spans(line)
+            protected = research_spans(line, legacy_citations=legacy_citations)
             protected.extend(match.span() for match in IMPORTED_LINK_PATTERN.finditer(line))
             while quote is not None and quote.start() < offset:
                 protected.append((quote.start() - start_of_line, quote.end() - start_of_line))
@@ -1291,9 +1298,11 @@ def sentence_end_indexes(text, paced=False):
                  re.search(r'\b[A-HJ-Z]$', text[max(0, match.start() - 2):match.start()]))]
 
 
-def research_spans(text):
-    return [*url_spans(text), *(match.span() for match in APA_CITATION.finditer(text)),
-            *(match.span() for match in NARRATIVE_AUTHOR.finditer(text))]
+def research_spans(text, *, legacy_citations=False):
+    if not legacy_citations and REFERENCE_ENTRY.match(text):
+        return [(0, len(text))]
+    patterns = (V8_CITATION, V8_NARRATIVE) if legacy_citations else (APA_CITATION, NARRATIVE_AUTHOR)
+    return [*url_spans(text), *(match.span() for pattern in patterns for match in pattern.finditer(text))]
 
 
 def checkpoint_breaks(text, protected):
@@ -1335,7 +1344,7 @@ def normalize_sitting_source(text, *, legacy=True):
 
 
 def build_sitting_plan(source, title='', protect_research=True, *, legacy_revisions=False,
-                       tables=False, table_checkpoints=False, infer_references=True):
+                       tables=False, table_checkpoints=False, infer_references=True, legacy_citations=False):
     """Divide unchanged source into sitting-sized segments at meaningful boundaries."""
     boundaries = set()
     required_boundaries = set()
@@ -1373,9 +1382,11 @@ def build_sitting_plan(source, title='', protect_research=True, *, legacy_revisi
             references_start = min(references_start, line.start())
         if line.start() < references_start and not (tables and text.startswith(TABLE_PREFIX)):
             protected = [match.span() for match in MARKUP.finditer(text)]
-            if protect_research:
+            if protect_research and not legacy_citations:
+                protected.extend(research_spans(text))
+            elif protect_research:
                 protected.extend(url_spans(text))
-                protected.extend(match.span() for match in AUTHOR_DATE_CITATION.finditer(text))
+                protected.extend(match.span() for match in LEGACY_AUTHOR_DATE.finditer(text))
             for end in sentence_end_indexes(text, paced=True):
                 end = len(text[:end].rstrip())
                 if not any(start < end < stop for start, stop in protected):
@@ -1403,7 +1414,7 @@ def build_sitting_plan(source, title='', protect_research=True, *, legacy_revisi
         protected = [match.span() for match in MARKUP.finditer(step.addition)]
         if protect_research:
             protected.extend(url_spans(step.addition))
-            protected.extend(match.span() for match in AUTHOR_DATE_CITATION.finditer(step.addition))
+            protected.extend(match.span() for match in LEGACY_AUTHOR_DATE.finditer(step.addition))
         for phrase in re.finditer(r'\b([A-Za-z]{3,}) ([A-Za-z]{4,}) ([A-Za-z]{3,})\b',
                                   step.addition):
             if (edges[index] + phrase.end() > references_start or
@@ -1426,7 +1437,8 @@ def remaining_sitting_plan(source, history):
     version = history.get('plan_version', 1)
     steps = build_sitting_plan(source, history['info']['title'], protect_research=version >= 2,
                                legacy_revisions=version < 3, tables=version >= 5,
-                               table_checkpoints=version >= 6, infer_references=version < 8)
+                               table_checkpoints=version >= 6, infer_references=version < 8,
+                               legacy_citations=version < 9)
     if version >= 3:
         return steps
     index = history['next_step']
@@ -1841,13 +1853,14 @@ def recover_sitting_from_documents(original_path, draft_path):
     if link_issues:
         raise ValueError('The sitting draft contains unreadable links. The draft was left unchanged.')
     matches = {}
-    for version in (8, 7, 6, 5, 4, 3):
+    for version in (9, 8, 7, 6, 5, 4, 3):
         source = normalize_sitting_source(original if version >= 8 else legacy_original, legacy=False)
         if version >= 4:
             source = smarten_essay_apostrophes(source, info['title'], tables=version >= 5,
-                                               infer_headings=version < 7)
+                                               infer_headings=version < 7, legacy_citations=version < 9)
         steps = build_sitting_plan(source, info['title'], tables=version >= 5,
-                                   table_checkpoints=version >= 6, infer_references=version < 8)
+                                   table_checkpoints=version >= 6, infer_references=version < 8,
+                                   legacy_citations=version < 9)
         draft = ''
         for index, step in enumerate(steps, 1):
             draft = stage_sitting_text(draft, step)
@@ -5728,7 +5741,7 @@ class EssayWriter:
                                    infer_references=False)
         history = {
             'version': 1, 'info': info, 'source_sha256': source_digest(source),
-            'smart_apostrophes': True, 'plan_version': 8,
+            'smart_apostrophes': True, 'plan_version': 9,
             'next_step': 0, 'step_count': len(steps), 'draft': '',
             'saved_sittings': 0,
         }
@@ -5787,7 +5800,7 @@ class EssayWriter:
                 if history.get('smart_apostrophes'):
                     raw = smarten_essay_apostrophes(raw, history['info']['title'],
                                                    legacy=version < 4, tables=version >= 5,
-                                                   infer_headings=version < 7)
+                                                   infer_headings=version < 7, legacy_citations=version < 9)
                 source = normalize_sitting_source(raw, legacy=version < 3)
                 if source_digest(source) != digest:
                     source = read_json(SITTING_SOURCES_DIR / (digest + '.json')).get('source', '')
@@ -5882,7 +5895,7 @@ class EssayWriter:
             version = history.get('plan_version', 1)
             if history.get('smart_apostrophes'):
                 text = smarten_essay_apostrophes(text, info['title'], legacy=version < 4, tables=version >= 5,
-                                               infer_headings=version < 7)
+                                               infer_headings=version < 7, legacy_citations=version < 9)
             try:
                 blocks = parse_blocks(text, info['title'], legacy=version < 3, tables=version >= 5,
                                       infer_headings=version < 7, infer_references=version < 8)

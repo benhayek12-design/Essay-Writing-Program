@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import unittest
+from itertools import product
 from queue import Queue
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -15,6 +16,7 @@ from docx.shared import Inches
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import Essay_Writer_V19 as writer
+from Mac import Essay_Writer_V19_Mac as mac_writer
 
 
 WITH_WORD = '--word' in sys.argv
@@ -255,6 +257,7 @@ class WordTableTests(unittest.TestCase):
         doc.add_paragraph('Edited Part 1 mentions references.')
         doc.add_page_break()
         doc.add_paragraph(' REFERENCES ')
+        doc.add_heading('Lee, A. (2026AA). Old entry with an outline level.', level=2)
         writer.write_body_paragraph(doc.add_paragraph(), writer.Block('body', [
             writer.Part('Old link', link='https://example.org/old')]))
         doc.add_table(rows=1, cols=1).cell(0, 0).text = 'Old reference table.'
@@ -262,24 +265,25 @@ class WordTableTests(unittest.TestCase):
         doc.add_paragraph('Appendix text.')
         doc.save(base)
         before = base.read_bytes()
-        for imported in (False, True):
-            with self.subTest(imported=imported):
-                source = 'Part 2 prose.\nReferences\nSecond source. https://example.org/source'
+        for edition, imported in product((writer, mac_writer), (False, True)):
+            with self.subTest(edition=edition.__name__, imported=imported):
+                source = 'Part 2 (Lee, 2026b).\nReferences\nLee, A. (2026b). Second source. https://example.org/source'
                 if imported:
                     addition = Document()
                     for line in source.splitlines():
                         addition.add_paragraph(line)
                     addition.save(self.directory / 'section.docx')
-                    source = writer.import_docx_text(self.directory / 'section.docx')
-                blocks = writer.parse_blocks(source)
+                    source = edition.import_docx_text(self.directory / 'section.docx')
+                blocks = edition.parse_blocks(edition.smarten_essay_apostrophes(source))
                 events = Queue()
-                with patch.object(writer, 'word_application', side_effect=writer.WordUnavailable):
-                    writer.add_to_paper(base, self.path, blocks, ('Arial', 11), {}, threading.Event(), events)
+                with (patch.object(edition, 'APP_DIR', self.directory),
+                      patch.object(edition, 'word_application', side_effect=edition.WordUnavailable)):
+                    edition.add_to_paper(base, self.path, blocks, ('Arial', 11), {}, threading.Event(), events)
                 self.assertEqual(list(events.queue)[-1][1], 'Combined paper saved.', list(events.queue))
                 result = Document(self.path)
                 self.assertEqual([p.text for p in result.paragraphs],
-                                 ['Edited Part 1 mentions references.', 'Part 2 prose.', '', ' REFERENCES ',
-                                  'Second source. https://example.org/source', 'Appendix A',
+                                 ['Edited Part 1 mentions references.', 'Part 2 (Lee, 2026b).', '', ' REFERENCES ',
+                                  'Lee, A. (2026b). Second source. https://example.org/source', 'Appendix A',
                                   'Appendix text.'])
                 self.assertEqual(base.read_bytes(), before)
                 self.assertEqual(len(result.tables), 0)
@@ -805,10 +809,21 @@ class WordTableTests(unittest.TestCase):
 
     @unittest.skipUnless(WITH_WORD, 'requires desktop Word and pywin32')
     def test_body_style_after_centered_heading_and_table_in_live_word(self):
-        blocks = self.style_test_blocks()
+        self.type_in_word(self.style_test_blocks())
+        self.assert_body_styles()
+
+    @unittest.skipUnless(WITH_WORD, 'requires desktop Word and pywin32')
+    def test_live_citation_year_suffixes(self):
+        source = ("O'Neil et al. (2026B) agree (Lee, 2026a, 2026c).\nReferences\n"
+                  "O'Neil, J. (2026B). Study.\nLee, A. (2026a). First.\nLee, A. (2026c). Third.")
+        self.type_in_word(writer.parse_blocks(writer.smarten_essay_apostrophes(source)), 'Frequent (6%)')
+        lines = source.splitlines()
+        self.assertEqual([p.text for p in Document(self.path).paragraphs][-len(lines):], lines)
+
+    def type_in_word(self, blocks, correction_mode='Off'):
         plan = writer.serialize_plan(INFO, blocks, 0)
         timings = dict(letter_delay=0, variation=False, sentence_pause=0,
-                       correction_mode='Off', coffee_enabled=False)
+                       correction_mode=correction_mode, coffee_enabled=False)
         state = dict(step=0, offset=0, done=0, essay_done=0, coffee_taken=False)
         with writer.word_application(visible=False) as word:
             doc = writer.configure_new_word_document(word, INFO)
@@ -820,7 +835,6 @@ class WordTableTests(unittest.TestCase):
                 doc.SaveAs2(str(self.path), FileFormat=16)
             finally:
                 doc.Close(SaveChanges=0)
-        self.assert_body_styles()
 
     def test_preview_creates_verified_docx_at_fresh_path(self):
         events = Queue()
@@ -902,6 +916,59 @@ class WordTableTests(unittest.TestCase):
             writer.EssayWriter.start(app)
         question.assert_called_once()
         app.collect.assert_not_called()
+
+    def test_citation_year_suffixes(self):
+        for edition in (writer, mac_writer):
+            for date in ('2026', '2026a', '2026b', '2026A', '2026B', '2026z', '2026AA', '2026ab',
+                         'n.d.', 'in press'):
+                with self.subTest(edition=edition.__name__, date=date):
+                    narrative = f"O'Neil et al. ({date})"
+                    parenthetical = f"(O'Neil et al., {date}, p. 7)"
+                    entry = f"O'Neil, J. ({date}). A study."
+                    body = f"{narrative} can't disagree {parenthetical}."
+                    expected = body.replace("can't", "can’t")
+                    self.assertEqual(edition.smarten_essay_apostrophes(body), expected)
+                    for text in (narrative, parenthetical, entry, f"O'Neil, J. ({date})"):
+                        spans = edition.correction_protected_spans(text)
+                        self.assertTrue(all(any(a <= i < b for a, b in spans) for i in range(len(text))))
+                    steps = edition.build_sitting_plan(expected + '\n' + entry, infer_references=False)
+                    self.assertEqual([s.addition for s in steps], [expected, '\n' + entry])
+            self.assertFalse(edition.research_spans("(O'Neil, 2026report)"))
+
+    def test_citation_years_in_preview_export_import_and_live_plan(self):
+        lines = ["O'Neil (2026B) can’t agree (O'Neil, 2026a, 2026B).", 'References',
+                 "O'Neil, J. (2026a). First study.", "O'Neil, J. (2026B). Second study."]
+        raw = '\n'.join(lines).replace('can’t', "can't")
+        for edition in (writer, mac_writer):
+            with self.subTest(edition=edition.__name__):
+                blocks = edition.parse_blocks(edition.smarten_essay_apostrophes(raw))
+                plan = edition.serialize_plan(INFO, blocks, 0)
+                live = edition.expected_live_text(plan, {'step': len(plan), 'offset': 0})
+                self.assertTrue(live.endswith('\r'.join(lines) + '\r'))
+                events = Queue()
+                with (patch.object(edition, 'APP_DIR', self.directory),
+                      patch.object(edition, 'word_application', side_effect=edition.WordUnavailable)):
+                    edition.build_preview(INFO, blocks, events)
+                event = events.get_nowait()
+                self.assertEqual(event[0], 'preview_ready', event)
+                path = event[1]
+                self.assertEqual([p.text for p in Document(path).paragraphs][-len(lines):], lines)
+                self.assertFalse(any(c.label == 'Prose apostrophes' for c in edition.scan_docx(path).checks))
+                imported = edition.parse_blocks(edition.smarten_essay_apostrophes(edition.import_docx_text(path)))
+                self.assertEqual([''.join(p.text for p in b.parts) for b in imported][-len(lines):], lines)
+
+    def test_saved_citation_boundaries_use_original_plan_version(self):
+        raw = "O'Neil (2026B) agrees (Smith et al. 2026A). Next sentence."
+        for edition in (writer, mac_writer):
+            with self.subTest(edition=edition.__name__):
+                old = edition.smarten_essay_apostrophes(raw, legacy_citations=True)
+                self.assertTrue(old.startswith('O’Neil'))
+                history = {'info': INFO, 'plan_version': 8}
+                self.assertEqual(edition.remaining_sitting_plan(old, history)[0].addition,
+                                 'O’Neil (2026B) agrees (Smith et al.')
+                history['plan_version'] = 9
+                self.assertEqual(edition.remaining_sitting_plan(raw, history)[0].addition,
+                                 "O'Neil (2026B) agrees (Smith et al. 2026A).")
 
     def test_checkpoint_notes_keep_protected_apostrophes_quiet(self):
         source = 'We don’t agree. “I don\'t,” they wrote (O\'Neil, 2024).\n\nThe company’s result held.'

@@ -12,6 +12,8 @@ To enable Finder launches, run `chmod +x Open_Essay_Writer.command` from this fo
 
 Import a DOCX or paste your text, enter the essay title, then choose **Preview** or **Save complete Word file**. Preview opens in your default DOCX app. **Save draft** stores the editor text locally. Export supports formatted paragraphs, links, and editable Word tables. Saved DOCX files open in Word for Mac and other DOCX editors.
 
+For works by the same author in the same year, enter the same suffix in the citation and reference, as in `Lee (2026a)`, `(Lee, 2026b)` and `Lee, A. (2026b). Second study.` Preview, export and Part 2 preserve one or two letters exactly as entered, including `2026B` and `2026aa`. No setting is needed.
+
 Choose **Skip title page** at the date prompt or clear **Include title page** on **Essay** or **Title Page** to put the essay title and text on page one. The name you enter still sets the document author. The title page is on by default. Remembering formatting settings keeps your choice and skips the date prompt when the title page is off.
 
 To extend a finished paper, choose **Add to existing paper** on **Essay**. Use the Essay box or another DOCX as the new section, then select the finished paper. The app updates the original paper in place and keeps its creation date. Part 2 goes before a standalone **References** heading, or at the end if there is none. To replace the old bibliography, include **References** on its own line and paste the complete list underneath in the order you want. Including only new prose keeps the original list.
