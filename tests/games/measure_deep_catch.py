@@ -1,0 +1,158 @@
+"""Three Windows desktop trials with live Tk windows and isolated storage."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+SECONDS = 30
+
+
+def play(channel, location):
+    """Test driver runs only inside the normal windowless, site-disabled child."""
+    from extras.games import launcher
+
+    class Trial(launcher.Launcher):
+        def __init__(self, root, signals, storage, settings):
+            super().__init__(root, signals, storage, settings)
+            self.play('deep_catch')
+            game = self.game
+            game.travel(location)
+            game.fishing.rng.seed(19)
+            self.frames = 0
+            self.fight_frames = 0
+            self.fight_seconds = 0
+            self.minimum = 1.0
+            tick = game.fishing.tick
+
+            def measured_tick(seconds, held):
+                self.frames += 1
+                self.minimum = min(self.minimum, seconds)
+                if game.fishing.phase == 'fight':
+                    self.fight_frames += 1
+                    self.fight_seconds += seconds
+                tick(seconds, held)
+
+            game.fishing.tick = measured_tick
+            game.start()
+            self.control()
+            (storage.directory / 'ready').touch()
+
+        # Keep the workload active even if the desktop belongs to another window.
+        def in_foreground(self):
+            return True
+
+        def check_focus(self, event):
+            pass
+
+        def control(self):
+            game = self.game
+            if game.fishing.phase == 'idle':
+                game.cast()
+            elif game.fishing.phase == 'fight':
+                if game.fishing.line['tension'] < 50:
+                    game.press(None)
+                else:
+                    game.release(None)
+            elif game.fishing.phase == 'caught':
+                game.decide(True)
+            self.root.after(200, self.control)
+
+        def close(self):
+            stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
+                     self.fight_frames / self.fight_seconds]
+            (self.storage.directory / 'stats.json').write_text(json.dumps(stats))
+            super().close()
+
+    launcher.Launcher = Trial
+    launcher.main(channel)
+
+
+def measure(location):
+    import win32api
+    import win32process
+    import Essay_Writer_V19 as writer
+    from extras.game_menu import open_menu
+
+    def cpu(handle):
+        times = win32process.GetProcessTimes(handle)
+        return (times['KernelTime'] + times['UserTime']) / 10_000_000
+
+    def memory(handle):
+        return win32process.GetProcessMemoryInfo(handle)['WorkingSetSize'] / 2**20
+
+    popen = subprocess.Popen
+
+    def instrument(command, **options):
+        # Swap the module entry point for the driver, keeping production subprocess flags.
+        return popen([*command[:-3], str(Path(__file__).resolve()), 'play', command[-1], location], **options)
+
+    root = writer.tk.Tk()
+    app = writer.EssayWriter(root)
+    app.include_title_page.set(False)
+    root.update()
+    subprocess.Popen = instrument
+    try:
+        controller = app.game_window = open_menu()
+    finally:
+        subprocess.Popen = popen
+    folder = Path(os.environ['LOCALAPPDATA']) / 'EssayWriterGames'
+    child = controller.process
+    handles = [win32api.GetCurrentProcess(), win32api.OpenProcess(0x410, False, child.pid)]
+    readings = []
+    started = time.monotonic()
+    try:
+        while not (folder / 'ready').exists():
+            if time.monotonic() - started > 25 or not controller.alive():
+                raise RuntimeError('Child startup failed.')
+            root.update()
+            time.sleep(0.04)
+
+        def sample():
+            readings.append([memory(h) for h in handles])
+            if time.monotonic() - begin < SECONDS:
+                root.after(250, sample)
+            else:
+                root.quit()
+
+        baseline = [cpu(h) for h in handles]
+        begin = time.monotonic()
+        sample()
+        root.mainloop()
+        duration = time.monotonic() - begin
+        usage = [100 * (cpu(h) - start) / duration for h, start in zip(handles, baseline)]
+        working = [sum(column) / len(column) for column in zip(*readings)]
+    finally:
+        root.destroy()
+        handles[1].Close()
+        if child.wait(timeout=15) != 0:
+            raise RuntimeError('Game process failed.')
+    frames, animation, minimum, coins, fight_fps = json.loads((folder / 'stats.json').read_text())
+    assert animation >= SECONDS - 0.5 and minimum >= 1 / 30 and coins > 0
+    print(location, 'coins', coins, 'animation seconds', round(animation, 2), 'peak FPS', round(1 / minimum, 2))
+    print('RESULT', usage[0], working[0], usage[1], working[1], frames / animation, fight_fps)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['play']:
+        play(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:2] == ['measure']:
+        measure(sys.argv[2])
+    else:
+        from statistics import mean
+
+        rows = []
+        for place in ('dock', 'reef', 'deep_water'):
+            with tempfile.TemporaryDirectory() as temp:
+                trial = subprocess.run([sys.executable, '-B', __file__, 'measure', place], text=True,
+                                       env=dict(os.environ, LOCALAPPDATA=temp), stdout=subprocess.PIPE,
+                                       check=True, timeout=85)
+                print(trial.stdout, flush=True)
+                rows.append(list(map(float, trial.stdout.split('RESULT ')[1].split())))
+        print('Mean (writer CPU %, MiB, games CPU %, MiB, overall FPS, reeling FPS):',
+              *(round(mean(column), 3) for column in zip(*rows)))

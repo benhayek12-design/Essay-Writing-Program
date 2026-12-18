@@ -2,7 +2,7 @@
 from importlib import import_module
 
 
-GAMES = {'pixel_studio': 'Pixel Studio'}
+GAMES = {'pixel_studio': 'Pixel Studio', 'deep_catch': 'Deep Catch'}
 
 
 def entries(settings):

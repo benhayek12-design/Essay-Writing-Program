@@ -21,5 +21,47 @@
       "festival": 144,
       "harbor": 160
     }
+  },
+  "deep_catch": {
+    "day_seconds": 600,
+    "bite_seconds": [3, 7],
+    "bite_grace_seconds": 0.9,
+    "safe_tension": [32, 68],
+    "hold_per_second": 48,
+    "release_per_second": 34,
+    "tug_period_seconds": 2.4,
+    "difficulty": {
+      "common":    {"reel_seconds": 4, "tug_per_second": 8,  "speed": 1.0},
+      "uncommon":  {"reel_seconds": 5, "tug_per_second": 12, "speed": 1.1},
+      "rare":      {"reel_seconds": 6, "tug_per_second": 16, "speed": 1.2},
+      "legendary": {"reel_seconds": 8, "tug_per_second": 20, "speed": 1.3}
+    },
+    "rarity_percent": {
+      "dock":       {"common": 66, "uncommon": 25, "rare": 9,  "legendary": 0},
+      "reef":       {"common": 60, "uncommon": 27, "rare": 11, "legendary": 2},
+      "deep_water": {"common": 57, "uncommon": 28, "rare": 12, "legendary": 3}
+    },
+    "fish": [
+      {"name":"Copper Darter",  "rarity":"common",    "location":"dock",       "active":"both",  "cm":[9,19],   "value":14},
+      {"name":"Lemon Skipper",  "rarity":"common",    "location":"dock",       "active":"day",   "cm":[8,15],   "value":16},
+      {"name":"Lantern Smelt",  "rarity":"common",    "location":"dock",       "active":"night", "cm":[12,22],  "value":16},
+      {"name":"Ribbon Goby",    "rarity":"common",    "location":"reef",       "active":"both",  "cm":[7,16],   "value":15},
+      {"name":"Flame Perch",    "rarity":"common",    "location":"reef",       "active":"day",   "cm":[15,29],  "value":17},
+      {"name":"Starspot Fin",   "rarity":"common",    "location":"reef",       "active":"night", "cm":[13,27],  "value":17},
+      {"name":"Slate Scad",     "rarity":"common",    "location":"deep_water", "active":"day",   "cm":[23,41],  "value":17},
+      {"name":"Drift Lantern",  "rarity":"common",    "location":"deep_water", "active":"night", "cm":[16,34],  "value":17},
+      {"name":"Honey Mullet",   "rarity":"uncommon",  "location":"dock",       "active":"day",   "cm":[21,38],  "value":26},
+      {"name":"Whisper Eel",    "rarity":"uncommon",  "location":"dock",       "active":"night", "cm":[33,70],  "value":28},
+      {"name":"Citrus Wrasse",  "rarity":"uncommon",  "location":"reef",       "active":"day",   "cm":[20,40],  "value":28},
+      {"name":"Velvet Bream",   "rarity":"uncommon",  "location":"reef",       "active":"night", "cm":[17,37],  "value":30},
+      {"name":"Gale Runner",    "rarity":"uncommon",  "location":"deep_water", "active":"both",  "cm":[38,75],  "value":29},
+      {"name":"Night Sickle",   "rarity":"uncommon",  "location":"deep_water", "active":"night", "cm":[42,80],  "value":31},
+      {"name":"Harbor Crown",   "rarity":"rare",      "location":"dock",       "active":"both",  "cm":[44,72],  "value":46},
+      {"name":"Orchid Grouper", "rarity":"rare",      "location":"reef",       "active":"both",  "cm":[48,98],  "value":48},
+      {"name":"Azure Spear",    "rarity":"rare",      "location":"deep_water", "active":"day",   "cm":[65,125], "value":50},
+      {"name":"Frostjaw",       "rarity":"rare",      "location":"deep_water", "active":"night", "cm":[60,116], "value":54},
+      {"name":"Sunken Opal",    "rarity":"legendary", "location":"reef",       "active":"both",  "cm":[80,150], "value":96},
+      {"name":"Abyss Monarch",  "rarity":"legendary", "location":"deep_water", "active":"both",  "cm":[135,240],"value":104}
+    ]
   }
 }

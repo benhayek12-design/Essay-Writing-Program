@@ -81,3 +81,43 @@ One short Phase 2 CPU trial exceeded the historical maximum. To check this, the 
 The focused suite listed under Verification passed all 50 tests with zero skips on Windows. It included 21 new [rules and file checks](../../tests/games/test_pixel_studio.py) and [Tk checks](../../tests/games/test_pixel_ui.py). Each of 15 commissions was tested at its rule boundaries and completed three times across reloads. Tests also covered undo and redo limits, changed-cell rendering, transparency, all PNG blocks and checksums, recovery after failed saves, and resuming an unfinished drawing. The windowless child probe opened Pixel Studio without loading Essay Writer, pywin32 or python-docx. Inspected the project chooser and drawing screen on a 1152 × 720 desktop. Full document regression and native Word checks remain scheduled for Phase 5.
 
 To run only Pixel Studio without site packages, use `python -B -S -m unittest discover -s tests/games -p "test_pixel*.py" -v` on a Windows desktop.
+
+## Phase 3 · Deep Catch
+
+The Phase 2 push to GitHub main was verified at 48d17c7 before this phase began. The Windows entry point, Word workers, shared wallet and Mac edition are unchanged.
+
+### Playing and balancing
+
+From [Deep Catch](../../extras/games/deep_catch/game.py), click Start, pick Dock, Reef or Deep water, then Cast line. Hold Space to raise tension and release to lower it. Only time in the green zone advances the reel. At 0% the fish escapes and at 100% the line snaps. A short grace period allows a reaction to the bite. Select any [collection](../../extras/games/deep_catch/logbook.py) row for habitat, hours, size and price.
+
+- [Fishing rules](../../extras/games/deep_catch/fishing.py) advance by active monotonic time. Dawn is 06:00 and dusk is 18:00. Day and night last five minutes each. Focus loss clears the Space input, cancels the game callback and requires manual Resume. Restart discards an active line but preserves a landed catch and past progress.
+- [Species selection](../../extras/games/deep_catch/fish_data.py) first rolls one of 100 slots at the selected location and then chooses uniformly among fish of that rarity active at the instant of the bite. The dock has no legendary slot. Reef and deep water have 2% and 3% legendary chances respectively. Adjust `deep_catch.fish`, `rarity_percent`, `difficulty`, `safe_tension`, the bite times, pull rates, tug period and day length in [settings.json](../../extras/games/settings.json). Each location must total 100 and each nonzero tier must have an eligible fish by day and by night.
+- [Catch records](../../extras/games/deep_catch/collection.py) count each landing once, including its largest size in cm. The game saves on landing and again after Keep or Sell. The undecided catch is separate from shared inventory. Keep adds one unique fish and Sell consumes that fish through the shared wallet. [State validation](../../extras/games/deep_catch/__init__.py) covers time, location, log and in-progress rounds.
+
+### Ten-minute estimate
+
+`python -B -S tests/games/estimate_fishing.py` ran the [balance simulation](../../tests/games/estimate_fishing.py) with 300 seeded ten-minute sessions per location per scenario, starting at dawn. The simulated player checks tension every 0.2 seconds and holds below the midpoint. A missed bite receives no input. The player allows two seconds after each outcome and sells all landed fish. Kept fish earn no immediate coins.
+
+| Location | Mean sold with 20% missed bites | Mean coins with 20% missed bites | Mean coins with no missed bites |
+| --- | ---: | ---: | ---: |
+| Dock | 40.02 | 830.30 | 991.69 |
+| Reef | 39.65 | 975.47 | 1,167.94 |
+| Deep water | 39.40 | 1,072.22 | 1,281.54 |
+| Equal mix of locations | 39.69 | 959.33 | 1,147.06 |
+
+These estimates are about 70% and 83% of the 1,376 coins paid for all 15 first-time Pixel Studio commissions. They are based on simulated play, with no assumed completion time for Pixel Studio.
+
+### Phase 3 verification
+
+Windows desktop, Python 3.15, December 18, 2026. The focused commands listed under Verification passed 70 checks, zero skips. The [15 rule tests](../../tests/games/test_deep_catch.py) also passed with site packages disabled. They cover every rarity slot, all species and size limits, day and night transitions, tension failure and recovery, keeping, selling, record sizes, reloads and damaged saves. [Five Tk tests](../../tests/games/test_fishing_ui.py) exercise keyboard input, focus loss, pause and resume, frame limits, the collection, locations and settlement. The child probe loaded Deep Catch without Office or essay imports. Inspected day, reef and night catch screens at 1152 × 720. Full document regression and native Word concurrency checks remain for Phase 5.
+
+`python -B tests/games/measure_deep_catch.py` ran [three paired trials](../../tests/games/measure_deep_catch.py) with fresh temporary storage, the real idle Essay Writer Tk window and an animated child casting, reeling and selling. The test driver holds the child active regardless of desktop focus and supplies control input at 200 ms intervals. The production focus checks are separately exercised by tests. Each trial sampled both processes for 30 seconds, with no Word task. CPU uses kernel plus user time as a percentage of one logical core. Memory is the average working set sampled every 250 ms. Frame counts cover active animation time including startup and shutdown margins.
+
+| Trial | Essay CPU % | Essay MiB | Games CPU % | Games MiB | Overall FPS | Reeling FPS | Peak FPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dock | 1.352 | 53.63 | 12.172 | 37.94 | 15.89 | 21.39 | 29.58 |
+| Reef | 1.810 | 53.39 | 14.017 | 37.72 | 15.89 | 21.38 | 29.74 |
+| Deep water | 0.830 | 53.44 | 12.246 | 37.93 | 16.18 | 21.41 | 29.74 |
+| Mean | 1.331 | 53.49 | 12.812 | 37.86 | 15.99 | 21.39 | — |
+
+The initial always-fast animation used 19.69% of one core in the child. The final [scene](../../extras/games/deep_catch/scene.py) moves distant elements less often and uses at most 12 updates per second between fights and 30 during reeling. Benchmark instrumentation also changed to remove a test-only mock import from the parent. The measurements include driver overhead.
