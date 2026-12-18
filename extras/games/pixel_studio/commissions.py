@@ -10,6 +10,10 @@ PALETTE = {
     'Berry': '#A03969', 'Coral': '#FA665C', 'Peach': '#FFA779', 'Sun': '#FFD258',
     'Pine': '#15624D', 'Jade': '#13AA83', 'Lime': '#9ED958', 'Sand': '#FFE3AE',
     'Sea': '#1666AF', 'Sky': '#51B5F4', 'Foam': '#67E2D5', 'Lilac': '#A889E8',
+    'Coal': '#26272F', 'Gray': '#70737D', 'Ash': '#A5A7AD', 'Pearl': '#E1E2E6',
+    'Mocha': '#60382D', 'Terra': '#A45A3F', 'Tan': '#D99566', 'Blush': '#F8CCAF',
+    'Bark': '#744520', 'Ochre': '#BE832E', 'Moss': '#516B34', 'Fern': '#48A548',
+    'Mint': '#A0EAC0', 'Navy': '#233875', 'Denim': '#3E78D5', 'Ice': '#B7E6FA',
 }
 
 HALF = SIDE // 2
@@ -42,7 +46,7 @@ class Colors:
     minimum: int
 
     def check(self, pixels):
-        used = len(set(pixels) - {None})
+        used = len({color.upper() for color in pixels if color is not None})
         return used >= self.minimum, f'At least {self.minimum} colors', used
 
 
@@ -54,7 +58,7 @@ class Paint:
 
     def check(self, pixels):
         color = PALETTE[self.name]
-        painted = sum(pixels[i] == color for i in ZONES[self.zone])
+        painted = sum(pixels[i] is not None and pixels[i].upper() == color for i in ZONES[self.zone])
         return painted >= self.minimum, f'{self.minimum}+ {self.name} {self.zone}', painted
 
 

@@ -1,9 +1,10 @@
 """Tk controls and incremental rendering for Pixel Studio."""
 import os
 import tkinter as tk
-from tkinter import ttk
+from tkinter import colorchooser, ttk
 
 from ..base_game import BaseGame
+from . import BACKGROUND_CHOICES, CUSTOM_LIMIT
 from .canvas_model import SIDE
 from .commissions import PALETTE
 from .projects import show_projects
@@ -13,9 +14,11 @@ from .studio import Studio
 class Game(BaseGame):
     instructions = (
         'Choose Free draw or a commission, then click Start.\n\n'
-        'Pick a color and drag the pencil. The eraser restores transparency. '
-        'Fill colors a connected area. Undo and Redo remember 50 steps each.\n\n'
-        'Save artwork keeps a copy and a PNG. Submit a commission after every '
+        'Drag the pencil to paint. Empty cells look white. Paint with Snow to count '
+        'white cells or erase to empty them. Fill colors a connected area. '
+        'Undo and Redo remember 50 steps each.\n\n'
+        'Custom color saves your eight most recent choices. The PNG background '
+        'applies only to empty cells. Submit a commission after every '
         'rule turns green. Each submission starts a fresh canvas.\n\n'
         'Your draft follows you between projects and is saved when you leave.'
     )
@@ -33,7 +36,8 @@ class Game(BaseGame):
         self.cell = max(10, min(16, (parent.winfo_screenheight() - 310) // SIDE))
         self.sidebar_width = max(260, parent.winfo_pixels('2.6i'))
         self.tool = tk.StringVar(value='Pencil')
-        self.color = 'Ink'
+        self.color = PALETTE['Ink']
+        self.selected = None
         board = ttk.Frame(parent)
         board.pack(side='left', expand=True)
         sidebar = ttk.Frame(parent, padding=(18, 0, 0, 0))
@@ -63,27 +67,50 @@ class Game(BaseGame):
         self.heading = ttk.Label(sidebar, font=('Segoe UI', 13, 'bold'), foreground='#183555')
         self.heading.pack(anchor='w')
         self.payout = ttk.Label(sidebar, foreground='#14695B', font=('Segoe UI', 10, 'bold'))
-        self.payout.pack(anchor='w', pady=(2, 8))
+        self.payout.pack(anchor='w', pady=(1, 4))
         self.rules = [ttk.Label(sidebar, anchor='w') for _ in range(4)]
         for label in self.rules:
-            label.pack(anchor='w', pady=1)
-        ttk.Separator(sidebar).pack(fill='x', pady=10)
-        self.active = ttk.Label(sidebar, font=('Segoe UI', 10, 'bold'))
-        self.active.pack(anchor='w', pady=(0, 4))
+            label.pack(anchor='w')
+        ttk.Separator(sidebar).pack(fill='x', pady=6)
+        palette = ttk.Frame(sidebar)
+        palette.pack(fill='x', pady=(0, 3))
+        self.active = ttk.Label(palette, font=('Segoe UI', 10, 'bold'))
+        self.active.pack(side='left')
+        self.custom_button = ttk.Button(palette, text='Custom color…', command=self.pick_color)
+        self.custom_button.pack(side='right')
         swatches = ttk.Frame(sidebar)
         swatches.pack(fill='x')
         self.swatches = {}
         for i, (name, color) in enumerate(PALETTE.items()):
-            swatches.columnconfigure(i % 4, weight=1, uniform='swatch')
-            dark = name in ('Ink', 'Storm', 'Berry', 'Pine', 'Sea')
-            ink = '#FFFFFF' if dark else '#0B1928'
+            # Keep the original four-by-four palette on the left.
+            column = i % 4 + 4 * (i // 16)
+            swatches.columnconfigure(column, weight=1, uniform='swatch')
+            r, g, b = bytes.fromhex(color[1:])
+            ink = '#FFFFFF' if 299*r + 587*g + 114*b < 135000 else '#0B1928'
             button = tk.Button(swatches, text=name, bg=color, fg=ink, activebackground=color,
                                activeforeground=ink, relief='flat', bd=2, font=('Segoe UI', 9, 'bold'),
-                               cursor='hand2', pady=3, command=lambda name=name: self.select_color(name))
-            button.grid(row=i // 4, column=i % 4, sticky='ew', padx=1, pady=1)
+                               cursor='hand2', pady=1, command=lambda name=name: self.select_color(name))
+            button.grid(row=i // 4 % 4, column=column, sticky='ew', padx=1, pady=1)
             self.swatches[name] = button
-        self.select_color(self.color)
-        ttk.Frame(sidebar, width=self.sidebar_width, height=6).pack(expand=True)
+        self.recent = []
+        for i in range(CUSTOM_LIMIT):
+            button = tk.Button(swatches, relief='flat', bd=2, pady=0,
+                               command=lambda i=i: self.use_custom(self.studio.custom_colors[i]))
+            button.grid(row=4, column=i, sticky='ew', padx=1, pady=(5, 1))
+            self.recent.append(button)
+        self.update_recent()
+        self.select_color('Ink')
+        ttk.Frame(sidebar, width=self.sidebar_width, height=4).pack(expand=True)
+        export = ttk.Frame(sidebar)
+        export.pack(fill='x', pady=3)
+        ttk.Label(export, text='PNG background').pack(side='left')
+        self.background = tk.StringVar(value=self.studio.png_background)
+        self.background_buttons = {}
+        for value in BACKGROUND_CHOICES:
+            button = ttk.Radiobutton(export, text=value.title(), value=value,
+                                     variable=self.background, command=self.set_background)
+            button.pack(side='left', padx=(12, 0))
+            self.background_buttons[value] = button
         self.finish_button = ttk.Button(sidebar, command=self.finish)
         self.finish_button.pack(fill='x', pady=4)
         actions = ttk.Frame(sidebar)
@@ -122,27 +149,61 @@ class Game(BaseGame):
         self.host.root.minsize(*self.previous_min)
 
     def cell_color(self, i):
-        blank = '#F4F7FA' if (i // SIDE + i % SIDE) % 2 else '#E6EDF3'
-        return self.grid.pixels[i] or blank
+        return self.grid.pixels[i] or '#FFFFFF'
 
     def render(self, changed):
         for i in changed:
             self.canvas.itemconfigure(self.cells[i], fill=self.cell_color(i))
 
     def select_color(self, name):
-        self.swatches[self.color].configure(relief='flat')
-        self.color = name
-        self.swatches[name].configure(relief='sunken')
-        self.active.configure(text=f'Palette   ·   {name}')
+        if self.selected is not None:
+            self.selected.configure(relief='flat')
+        self.selected = self.swatches.get(name, self.recent[0])
+        self.selected.configure(relief='sunken')
+        self.color = PALETTE.get(name, name)
+        label = name if name in PALETTE else 'Custom'
+        self.active.configure(text=f'{label}   ·   {self.color}')
         if self.tool.get() == 'Eraser':
             self.tool.set('Pencil')
+
+    def update_recent(self):
+        colors = self.studio.custom_colors
+        for i, button in enumerate(self.recent):
+            if i < len(colors):
+                button.configure(state='normal', bg=colors[i], activebackground=colors[i],
+                                 text='', cursor='hand2')
+            else:
+                button.configure(state='disabled', bg='#E1E7ED', text='·', cursor='')
+
+    def use_custom(self, value):
+        color = self.studio.remember_color(value)
+        self.update_recent()
+        self.select_color(color)
+
+    def pick_color(self):
+        if not self.running:
+            return
+        _, value = colorchooser.askcolor(color=self.color, parent=self.host.root, title='Custom color')
+        if self.host.closed:
+            return
+        if value:
+            self.use_custom(value)
+        if self.mode == 'paused':
+            # A native picker can trigger the launcher's ordinary focus pause.
+            message = f'Custom color {self.color} selected.' if value else 'Color unchanged.'
+            self.show_panel(f'{message}\n\nClick Resume to continue.')
+            tk.Frame(self.panel, width=72, height=32, bg=self.color,
+                     highlightthickness=1, highlightbackground='#778899').pack(expand=True)
+
+    def set_background(self):
+        self.studio.png_background = self.background.get()
 
     def press(self, event):
         if not self.running:
             return
         x, y = event.x // self.cell, event.y // self.cell
         tool = self.tool.get()
-        color = PALETTE[self.color]
+        color = self.color
         if tool == 'Fill':
             self.render(self.grid.fill(x, y, color))
         else:
@@ -181,8 +242,10 @@ class Game(BaseGame):
                 mark = '✓' if passed else '○'
                 label.configure(text=f'{mark}  {text}  ·  {current}', foreground='#14695B' if passed else '#455369')
             else:
-                tip = ('Drag to draw. Fill spreads to adjoining', 'cells of the same color. The checkerboard',
-                       'shows transparent cells.', '')[i]
+                tip = ('Empty cells look white. Paint with Snow to fill them.',
+                       'The eraser returns painted cells to empty.',
+                       'Fill spreads to adjoining cells of the same color.',
+                       'The bottom row holds your last eight custom colors.')[i]
                 label.configure(text='' if brief else tip, foreground='#505967')
         ready = painted and all(passed for passed, _, _ in checks)
         self.finish_button.configure(text='Submit commission' if brief else 'Save artwork',

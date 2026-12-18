@@ -2,6 +2,7 @@
   "starting_coins": 0,
   "debug": false,
   "pixel_studio": {
+    "png_background": "white",
     "first_percent": 100,
     "repeat_percent": 25,
     "rewards": {

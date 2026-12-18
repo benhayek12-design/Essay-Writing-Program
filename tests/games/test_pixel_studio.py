@@ -18,6 +18,13 @@ from extras.games.shared.save_manager import SaveManager, Progress
 SETTINGS = Path(__file__).resolve().parents[2] / 'extras' / 'games' / 'settings.json'
 INK = PALETTE['Ink']
 SUN = PALETTE['Sun']
+WHITE = '#FFFFFF'
+ORIGINAL = {
+    'Ink': '#16243D', 'Storm': '#556987', 'Mist': '#B7CCDA', 'Snow': '#FFFFFF',
+    'Berry': '#A03969', 'Coral': '#FA665C', 'Peach': '#FFA779', 'Sun': '#FFD258',
+    'Pine': '#15624D', 'Jade': '#13AA83', 'Lime': '#9ED958', 'Sand': '#FFE3AE',
+    'Sea': '#1666AF', 'Sky': '#51B5F4', 'Foam': '#67E2D5', 'Lilac': '#A889E8',
+}
 
 
 def stroke(grid, x, y, color):
@@ -26,6 +33,18 @@ def stroke(grid, x, y, color):
 
 
 class DrawingTests(unittest.TestCase):
+    def test_painted_white_is_a_fill_boundary_until_erased(self):
+        grid = Grid()
+        stroke(grid, 0, 0, WHITE)
+        self.assertEqual(len(grid.fill(1, 0, SUN)), COUNT-1)
+        self.assertEqual(grid.pixels[0], WHITE)
+        stroke(grid, 0, 0, None)
+        self.assertIsNone(grid.pixels[0])
+        grid.undo()
+        self.assertEqual(grid.pixels[0], WHITE)
+        grid.redo()
+        self.assertIsNone(grid.pixels[0])
+
     def test_drag_interpolates_and_undoes_as_a_unit(self):
         grid = Grid()
         self.assertEqual(grid.begin(0, 0, INK), [0])
@@ -165,6 +184,39 @@ class CommissionTests(unittest.TestCase):
                         pixels[indices[-1]] = ink
                         self.assertTrue(rule.check(pixels)[0])
 
+    def test_white_and_empty_for_every_brief(self):
+        for brief in BRIEFS:
+            for rule in brief.rules:
+                with self.subTest(brief=brief.key, rule=rule):
+                    pixels = [None] * COUNT
+                    self.assertEqual(rule.check(pixels)[2], 0)
+                    if isinstance(rule, Coverage):
+                        minimum = (COUNT * rule.low + 99) // 100
+                        pixels[:minimum] = [WHITE] * minimum
+                        self.assertTrue(rule.check(pixels)[0])
+                        self.assertEqual(rule.check(pixels)[2], minimum)
+                        pixels[0] = None
+                        self.assertFalse(rule.check(pixels)[0])
+                    elif isinstance(rule, Colors):
+                        others = list(PALETTE.values())[16:16 + rule.minimum - 1]
+                        pixels[:len(others)] = others
+                        self.assertFalse(rule.check(pixels)[0])
+                        pixels[-1] = WHITE
+                        self.assertTrue(rule.check(pixels)[0])
+                        self.assertEqual(rule.check(pixels)[2], rule.minimum)
+                    else:
+                        for i in list(zone_indices(rule.zone))[:rule.minimum]:
+                            pixels[i] = WHITE
+                        passed, _, count = rule.check(pixels)
+                        self.assertEqual(passed, rule.name == 'Snow')
+                        self.assertEqual(count, rule.minimum if passed else 0)
+
+    def test_same_rgb_from_picker_counts_as_one_named_color(self):
+        pixels = [SUN.lower(), SUN, '#13aa83', PALETTE['Jade']] + [None] * (COUNT-4)
+        self.assertEqual(Colors(2).check(pixels)[2], 2)
+        self.assertTrue(Paint('Sun', 2).check(pixels)[0])
+        self.assertFalse(Paint('Sun', 3).check(pixels)[0])
+
     def test_custom_rates_and_rewards(self):
         brief = BRIEFS[0]
         self.settings.update(first_percent=80, repeat_percent=10)
@@ -174,10 +226,18 @@ class CommissionTests(unittest.TestCase):
 
 
 class ExportTests(unittest.TestCase):
-    def test_exact_png_blocks_transparency_and_checksums(self):
-        pixels = ([None] + list(PALETTE.values())) * 61
-        pixels = pixels[:COUNT]
-        raw = png_bytes(pixels)
+    def test_exact_png_blocks_both_backgrounds_and_checksums(self):
+        pixels = (([None, WHITE, '#aa1056'] + list(PALETTE.values())) * 32)[:COUNT]
+        original = pixels.copy()
+        self.assertEqual(png_bytes(pixels), png_bytes(pixels, 'white'))
+        for background, blank in [('white', b'\xff'*4), ('transparent', bytes(4))]:
+            with self.subTest(background=background):
+                self.check_blocks(png_bytes(pixels, background), original, blank)
+                self.assertEqual(pixels, original)
+        with self.assertRaises(ValueError):
+            png_bytes(pixels, 'gray')
+
+    def check_blocks(self, raw, pixels, blank):
         self.assertEqual(raw[:8], b'\x89PNG\r\n\x1a\n')
         offset = 8
         chunks = {}
@@ -198,7 +258,7 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(row[0], 0)
             for x in range(32):
                 color = pixels[(y // 16) * 32 + x]
-                expected = bytes.fromhex(color[1:] + 'ff') if color else bytes(4)
+                expected = bytes.fromhex(color[1:] + 'ff') if color else blank
                 self.assertEqual(row[1 + x * 64:1 + (x + 1) * 64], expected * 16)
 
     def test_reject_invalid_grid(self):
@@ -220,6 +280,65 @@ class StudioTests(unittest.TestCase):
         progress, warning = SaveManager(self.folder).load()
         self.assertFalse(warning)
         return Studio(progress, self.settings)
+
+    def test_pre_update_draft_and_finished_drawing_preserve_rgb(self):
+        self.assertEqual(len(PALETTE), 32)
+        self.assertEqual(len(set(PALETTE.values())), 32)
+        self.assertEqual({key: PALETTE[key] for key in ORIGINAL}, ORIGINAL)
+        key = '12' * 16
+        # Version 1 save with no custom colors or background preferences.
+        pixels = (list(ORIGINAL.values()) + [None] * 16) * 32
+        data = dict(version=1, coins=27, inventory=dict(fish={}, drawings={key: pixels}),
+                    games=dict(pixel_studio=dict(project='moon', draft=pixels[::-1],
+                                                 completed={'shell': 1})))
+        self.storage.primary.write_text(json.dumps(data))
+        studio = self.reopen()
+        self.assertEqual(studio.grid.pixels, pixels[::-1])
+        self.assertEqual(studio.progress.inventory.available('drawings')[key], pixels)
+        self.assertEqual(studio.completed, {'shell': 1})
+        self.assertEqual(studio.png_background, 'white')
+        self.assertEqual(studio.custom_colors, [])
+        studio.remember()
+        self.storage.save(studio.progress)
+        self.assertEqual(self.reopen().progress.snapshot(), data)
+
+    def test_last_eight_custom_colors_and_background_across_publish_and_reload(self):
+        studio = self.studio
+        colors = [f'#ab00{i:02x}' for i in range(10)]
+        for color in colors:
+            studio.remember_color(color)
+        self.assertEqual(studio.custom_colors, [c.upper() for c in colors[-8:][::-1]])
+        newest = studio.remember_color(colors[3].upper())
+        self.assertEqual(len(studio.custom_colors), 8)
+        self.assertEqual(studio.custom_colors[:2], [newest, '#AB0009'])
+        studio.png_background = 'transparent'
+        stroke(studio.grid, 0, 0, newest)
+        stroke(studio.grid, 1, 0, WHITE)
+        key, _, _ = studio.finish(self.storage)
+        image = self.folder / 'drawings' / f'{key}.png'
+        self.assertEqual(image.read_bytes(), png_bytes(studio.grid.pixels, 'transparent'))
+        loaded = self.reopen()
+        self.assertEqual(loaded.png_background, 'transparent')
+        self.assertEqual(loaded.custom_colors, studio.custom_colors)
+        self.assertEqual(loaded.grid.pixels[:3], [newest, WHITE, None])
+        loaded.png_background = 'white'
+        loaded.remember_color('#aaff00')
+        loaded.remember()
+        self.storage.save(loaded.progress)
+        self.assertEqual(self.reopen().custom_colors[0], '#AAFF00')
+        self.assertEqual(self.reopen().png_background, 'white')
+        self.assertEqual(image.read_bytes(), png_bytes(studio.grid.pixels, 'transparent'))
+
+    def test_configured_png_default_and_invalid_choices(self):
+        self.assertEqual(self.settings['png_background'], 'white')
+        configured = Studio(Progress(), dict(self.settings, png_background='transparent'))
+        self.assertEqual(configured.png_background, 'transparent')
+        with self.assertRaises(ValueError):
+            configured.png_background = 'gray'
+        for value in (None, [], '#aabbcg', '123456', '#1234'):
+            with self.assertRaises(ValueError):
+                configured.remember_color(value)
+        self.assertFalse(configured.custom_colors)
 
     def test_free_draw_pair_inventory_and_draft(self):
         pixels = solution(BRIEFS[0])
@@ -294,7 +413,10 @@ class StudioTests(unittest.TestCase):
         self.studio.grid.begin(0, 0, SUN)
         self.studio.remember()
         self.storage.save(self.studio.progress)
-        for invalid in ({'draft': [None]}, {'completed': {'beacon': -1}}, {'project': []}):
+        for invalid in ({'draft': [None]}, {'completed': {'beacon': -1}}, {'project': []},
+                        {'custom_colors': [None]}, {'custom_colors': ['#gg23ab']},
+                        {'custom_colors': ['#abcdef', '#ABCDEF']}, {'png_background': 'yellow'},
+                        {'custom_colors': [f'#{i:06x}' for i in range(9)]}):
             data = self.studio.progress.snapshot()
             data['games'] = {'pixel_studio': invalid}
             self.storage.primary.write_text(json.dumps(data))

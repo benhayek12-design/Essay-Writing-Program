@@ -84,6 +84,88 @@ class PixelWindowTests(unittest.TestCase):
             self.assertEqual(render.call_count, 13)
             self.assertEqual(len(game.canvas.find_all()), 1024)
 
+    def test_white_canvas_snow_eraser_and_two_png_settings(self):
+        self.start('free')
+        game = self.game
+        self.assertEqual(game.background.get(), 'white')
+        self.assertEqual({game.canvas.itemcget(cell, 'fill') for cell in game.cells}, {'#FFFFFF'})
+        game.swatches['Snow'].invoke()
+        self.draw(0, 0)
+        self.assertEqual(game.grid.pixels[:2], ['#FFFFFF', None])
+        self.assertEqual(game.cell_color(0), game.cell_color(1))
+        self.assertTrue(game.finish_button.instate(['!disabled']))
+        for background in ('white', 'transparent'):
+            game.background_buttons[background].invoke()
+            game.finish_button.invoke()
+            key = list(self.host.progress.inventory.available('drawings'))[-1]
+            file = self.directory / 'drawings' / f'{key}.png'
+            bitmap = tk.PhotoImage(file=str(file))
+            self.assertEqual(bitmap.get(0, 0), (255, 255, 255))
+            self.assertFalse(bitmap.transparency_get(0, 0))
+            self.assertEqual(bitmap.transparency_get(16, 0), background == 'transparent')
+            self.assertEqual(game.grid.pixels[:2], ['#FFFFFF', None])
+        game.tool.set('Eraser')
+        self.draw(0, 0)
+        self.assertIsNone(game.grid.pixels[0])
+        self.assertEqual(game.cell_color(0), '#FFFFFF')
+        self.assertTrue(game.finish_button.instate(['disabled']))
+        self.host.menu()
+        self.open()
+        self.assertEqual(self.game.background.get(), 'transparent')
+
+    def test_custom_picker_recall_cancel_and_reload(self):
+        self.start('free')
+        game = self.game
+        self.assertEqual(len(game.swatches), 32)
+        for x, (name, color) in enumerate(PALETTE.items()):
+            game.swatches[name].invoke()
+            self.draw(x, 0)
+            self.assertEqual(game.grid.pixels[x], color)
+        game.tool.set('Eraser')
+        with patch('extras.games.pixel_studio.game.colorchooser.askcolor') as picker:
+            for i in range(10):
+                picker.return_value = ((171, 205, i), f'#abcd{i:02x}')
+                game.custom_button.invoke()
+            self.assertEqual(game.tool.get(), 'Pencil')
+            self.assertEqual(game.color, '#ABCD09')
+            self.assertEqual(len(game.recent), 8)
+            self.assertEqual(game.recent[-1].cget('bg'), '#ABCD02')
+            game.recent[-1].invoke()
+            self.assertEqual(game.color, '#ABCD02')
+            self.draw(0, 1)
+            self.assertEqual(game.grid.pixels[32], '#ABCD02')
+            picker.return_value = (None, None)
+            game.custom_button.invoke()
+            self.assertEqual(game.color, '#ABCD02')
+            self.assertEqual(game.studio.custom_colors[0], '#ABCD02')
+        self.host.menu()
+        self.host.progress, warning = SaveManager(self.directory).load()
+        self.assertFalse(warning)
+        self.open()
+        self.start('free')
+        self.assertEqual(self.game.grid.pixels[:32], list(PALETTE.values()))
+        self.assertEqual(self.game.grid.pixels[32], '#ABCD02')
+        self.game.recent[1].invoke()
+        self.assertEqual(self.game.color, '#ABCD09')
+
+    def test_picker_focus_pause_keeps_selection_and_requires_resume(self):
+        self.start('free')
+        game = self.game
+
+        def pick(**options):
+            self.assertIs(options['parent'], self.root)
+            game.pause('Paused while away')
+            return (255, 255, 255), '#ffffff'
+
+        with patch('extras.games.pixel_studio.game.colorchooser.askcolor', side_effect=pick):
+            game.custom_button.invoke()
+        self.assertFalse(game.running)
+        self.assertEqual(game.color, PALETTE['Snow'])
+        self.assertEqual(game.action.cget('text'), 'Resume')
+        game.action.invoke()
+        self.draw(1, 1)
+        self.assertEqual(game.grid.pixels[33], '#FFFFFF')
+
     def test_requirements_before_start_and_repeat_after_menu(self):
         game = self.game
         game.projects.selection_set('beacon')
@@ -122,7 +204,8 @@ class PixelWindowTests(unittest.TestCase):
         image = next((self.directory / 'drawings').glob('*.png'))
         bitmap = tk.PhotoImage(file=str(image))
         self.assertEqual((bitmap.width(), bitmap.height()), (512, 512))
-        self.assertTrue(bitmap.transparency_get(16, 0))
+        self.assertEqual(bitmap.get(16, 0), (255, 255, 255))
+        self.assertFalse(bitmap.transparency_get(16, 0))
         self.assertFalse(bitmap.transparency_get(15, 0))
         self.draw(2, 0)
         self.game.choose()

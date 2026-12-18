@@ -58,7 +58,7 @@ The user confirmed the Phase 1 focus pause and shutdown checks. Pixel Studio run
 Select Pixel Studio, choose a project, read its rules and click Start. First Beacon accepts one 32-cell row of Ink and 20 Sun cells in the next row. Submitting it pays 40 coins once and 10 coins on each later completion. Each paid submission saves a finished drawing and clears the canvas and history. Free draw keeps the canvas after Save artwork. Projects share one draft. Leaving or closing saves that draft without submitting it.
 
 - [Canvas edits](../../extras/games/pixel_studio/canvas_model.py) group a drag into one step, interpolate the sampled points and fill only horizontally or vertically connected cells. Undo and redo each hold up to 50 edits in memory. [Tk controls](../../extras/games/pixel_studio/game.py) update only affected rectangles and use no gameplay timer.
-- [Project selection](../../extras/games/pixel_studio/projects.py) and scoring share the [commission rules](../../extras/games/pixel_studio/commissions.py). Coverage counts occupied cells out of 1,024, using inclusive bounds. Colors exclude transparent cells. The outer edge is the one-cell perimeter. The other zones split the canvas into equal halves.
+- [Project selection](../../extras/games/pixel_studio/projects.py) and scoring share the [commission rules](../../extras/games/pixel_studio/commissions.py). Coverage counts occupied cells out of 1,024, using inclusive bounds. Colors exclude empty cells. The outer edge is the one-cell perimeter. The other zones split the canvas into equal halves.
 - In [settings.json](../../extras/games/settings.json), edit `pixel_studio.rewards` by commission key. The rates `first_percent` and `repeat_percent` are 100 and 25 percent of the base reward. Fractions round down to whole coins. The supplied amounts are multiples of four. Close and reopen Games to reload settings.
 - [Studio](../../extras/games/pixel_studio/studio.py) publishes a JSON file and [512 × 512 RGBA PNG](../../extras/games/pixel_studio/png_export.py) with matching IDs in `%LOCALAPPDATA%\EssayWriterGames\drawings\`. Drawings folder opens this directory. Each cell in the 32 × 32 grid becomes a solid 16 × 16 block. The shared save stores finished pixels for the future gallery, completion counts, current project and unfinished draft. The [package validator](../../extras/games/pixel_studio/__init__.py) lets the shared save manager recover a bad draft or invalid completion counts from backup.
 
@@ -160,3 +160,19 @@ Windows desktop, Python 3.15, December 18, 2026. The focused commands under Veri
 | 2 | 0.725 | 53.20 | 1.191 | 38.80 |
 | 3 | 0.672 | 53.16 | 1.034 | 39.12 |
 | Mean | 0.882 | 53.21 | 1.106 | 38.91 |
+
+## Pixel Studio update after Phase 4
+
+Blank cells display white and remain `null` in drawing data. Snow and custom white paint store `#FFFFFF` and count for coverage and color rules. The eraser restores `null`. The original 16 swatches retain their RGB values and positions on the left. The right side adds 16 colors. Custom color opens the native Tk picker. When Windows moves focus to that dialog, the studio pauses and shows the current color on return. Click Resume to keep drawing.
+
+The bottom row recalls the eight most recently used distinct custom colors. The shared version 1 save stores them and any explicit PNG background choice with Pixel Studio progress. The default in `settings.json` is `pixel_studio.png_background` set to `"white"`. Choose White or Transparent in the studio to override it for future exports. Only empty cells change opacity. Existing drawings and PNGs remain untouched. Debug is off.
+
+### Update verification
+
+Windows desktop, Python 3.15, December 18, 2026. The following focused command passed 33 tests with zero skips, including all 15 commission briefs, the legacy palette, erasing and filling, both PNG modes, custom color history, the isolated child and the gallery.
+
+```text
+python -B -S -m unittest tests.games.test_pixel_studio tests.games.test_pixel_ui tests.games.test_launcher.DesktopTests.test_child_modules_console_and_shutdown tests.games.test_town_ui.TownWindowTests.test_play_all_three_through_one_menu_and_reload tests.games.test_harbor_town.TownTests.test_published_pixels_one_owner_and_more_income_per_original
+```
+
+A separate compatibility check created a disposable save using commit `850e16b`, then loaded and saved it with the new preferences. All 16 RGB values and all 1,024 cells in both the drawing and draft matched. The original PNG and drawing JSON matched byte for byte. Inspected free draw and Pocket Shell on a 1152 × 720 desktop. Tested native picker OK and Cancel, and verified a simulated parent shutdown with the picker open preserved the draft. Phase 5 remains pending.
