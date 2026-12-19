@@ -1,4 +1,4 @@
-"""Three Windows desktop trials. Use --storm for night rain or --town --storm for a fully built stormy town."""
+"""Three Windows desktop trials. Use --studio for active drawing. Use --storm for night rain or --town --storm for a fully built stormy town."""
 import json
 import os
 from pathlib import Path
@@ -52,6 +52,14 @@ def play(channel, location):
     class Trial(launcher.Launcher):
         def __init__(self, root, signals, storage, settings):
             super().__init__(root, signals, storage, settings)
+            if location.startswith('studio'):
+                self.play('pixel_studio')
+                self.game.studio.project = 'daily'
+                self.game.start()
+                self.actions = 0
+                self.root.after(100, self.paint)
+                (storage.directory / 'ready').touch()
+                return
             if location.startswith('town'):
                 self.play('harbor_town')
                 stock_town(self.game, 'storm' in location)
@@ -118,6 +126,22 @@ def play(channel, location):
         def check_focus(self, event):
             pass
 
+        def paint(self):
+            game = self.game
+            i = self.actions
+            if i%12 == 10:
+                game.undo_button.invoke()
+            elif i%12 == 11:
+                game.redo_button.invoke()
+            else:
+                game.swatches[list(game.swatches)[i%32]].invoke()
+                game.stamps[list(game.stamps)[i%12]].invoke()
+                x, y = (i*17%26+3)*game.cell, (i*11%26+3)*game.cell
+                game.canvas.event_generate('<Button-1>', x=x, y=y)
+                game.canvas.event_generate('<ButtonRelease-1>', x=x, y=y)
+            self.actions += 1
+            self.root.after(100, self.paint)
+
         def control(self):
             game = self.game
             if game.fishing.phase == 'idle':
@@ -132,7 +156,9 @@ def play(channel, location):
             self.root.after(200, self.control)
 
         def close(self):
-            if location.startswith('town'):
+            if location.startswith('studio'):
+                stats = [self.actions, len(self.game.state['stamps'])]
+            elif location.startswith('town'):
                 stats = [self.game.state['seconds'], self.game.state['earned'], self.storm_ticks]
             else:
                 stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
@@ -205,6 +231,12 @@ def measure(location):
         if child.wait(timeout=15) != 0:
             raise RuntimeError('Game process failed.')
     stats = json.loads((folder / 'stats.json').read_text())
+    if location.startswith('studio'):
+        actions, stamps = stats
+        assert actions > SECONDS*3 and stamps == 10
+        print(location, 'actions', actions, 'stamps', stamps)
+        print('RESULT', usage[0], working[0], usage[1], working[1])
+        return
     if location.startswith('town'):
         ticks, coins, storm_ticks = stats
         if 'storm' in location:
@@ -235,7 +267,10 @@ if __name__ == '__main__':
         rows = []
         town = '--town' in sys.argv
         places = ('town1', 'town2', 'town3') if town else ('dock', 'reef', 'deep_water')
-        if '--storm' in sys.argv:
+        studio = '--studio' in sys.argv
+        if studio:
+            places = ('studio1','studio2','studio3')
+        elif '--storm' in sys.argv:
             prefix = 'townstorm' if town else 'storm'
             places = [prefix + str(i) for i in range(1, 4)]
         for place in places:
@@ -245,5 +280,5 @@ if __name__ == '__main__':
                                        check=True, timeout=85)
                 print(trial.stdout, flush=True)
                 rows.append(list(map(float, trial.stdout.split('RESULT ')[1].split())))
-        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town else ', ambient FPS, fight FPS)'),
+        print('Mean (writer CPU %, MiB, games CPU %, MiB' + (')' if town or studio else ', ambient FPS, fight FPS)'),
               *(round(mean(column), 3) for column in zip(*rows)))

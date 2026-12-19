@@ -10,6 +10,27 @@ from .canvas_model import SIDE
 from .commissions import PALETTE
 from .projects import show_projects
 from .studio import Studio
+from .room import open_room
+from .stamps import MASKS
+
+
+class StampButton(theme.Button):
+    def __init__(self, parent, name, game):
+        # Cache two tiny, sharp icons. Hover and selection reuse the same images.
+        mask = MASKS[name]
+        self.images = {}
+        for kind, color in [('navy', theme.PAPER), ('soft', theme.TEAL)]:
+            image = tk.PhotoImage(master=parent, width=len(mask[0]), height=len(mask))
+            for y, row in enumerate(mask):
+                for x, cell in enumerate(row):
+                    if cell == '#':
+                        image.put(color, (x,y))
+            self.images[kind] = image.zoom(theme.px(parent,3))
+        super().__init__(parent, command=lambda:game.pick_stamp(name), height=33, width=4)
+
+    def paint(self, event=None):
+        super().paint(event)
+        self.create_image(self.winfo_width()/2, self.winfo_height()/2, image=self.images[self.kind])
 
 
 class Game(BaseGame):
@@ -19,6 +40,9 @@ class Game(BaseGame):
         'Drag the pencil to paint. Empty cells look white. Paint with Snow to count '
         'white cells or erase to empty them. Fill colors a connected area. '
         'Undo and Redo remember 50 steps each.\n\n'
+        'Choose a stamp below the canvas, then click to place it. Each stamp uses one undo step. '
+        'Only the displayed color and coverage rules count for the daily prompt. '
+        'Hang your originals in Harbor Town, then use Frames & shows.\n\n'
         'Custom color saves your eight most recent choices. The PNG background '
         'applies only to empty cells. Submit a commission after every '
         'rule turns green. Each submission starts a fresh canvas.\n\n'
@@ -39,6 +63,8 @@ class Game(BaseGame):
         self.sidebar_width = max(260, parent.winfo_pixels('2.6i'))
         self.tool = tk.StringVar(value='Pencil')
         self.color = PALETTE['Ink']
+        self.stamp_name = None
+        self.stamps = {}
         self.selected = None
         board = ttk.Frame(parent)
         board.pack(side='left', expand=True)
@@ -65,6 +91,14 @@ class Game(BaseGame):
         self.canvas.bind('<Button-1>', self.press)
         self.canvas.bind('<B1-Motion>', self.drag)
         self.canvas.bind('<ButtonRelease-1>', self.release)
+
+        tray = ttk.Frame(board)
+        tray.pack(fill='x',pady=(5,0))
+        for name in MASKS:
+            btn = StampButton(tray,name,self)
+            btn.pack(side='left',fill='x',expand=True,padx=1)
+            self.stamps[name] = btn
+        self.tool.trace_add('write', self.mark_tool)
 
         self.heading = ttk.Label(sidebar, font=('Segoe UI', 13, 'bold'), foreground='#183555')
         self.heading.pack(anchor='w')
@@ -117,8 +151,25 @@ class Game(BaseGame):
         actions = ttk.Frame(sidebar)
         actions.pack(fill='x')
         theme.Button(actions, text='Projects', command=self.choose).pack(side='left', fill='x', expand=True)
+        self.workshop = theme.Button(actions, text='Frames & shows',kind='sand',command=lambda:open_room(self))
+        self.workshop.pack(side='left', fill='x', expand=True, padx=(5,0))
         theme.Button(actions, text='Drawings folder', command=self.open_folder).pack(
             side='left', fill='x', expand=True, padx=(6, 0))
+
+    def mark_tool(self, *args):
+        selected = self.stamp_name if self.tool.get() == 'Stamp' else None
+        for name, button in self.stamps.items():
+            kind = 'navy' if name == selected else 'soft'
+            if button.kind != kind:
+                button.configure(kind=kind)
+
+    def pick_stamp(self, name):
+        self.stamp_name = name
+        if self.tool.get() == 'Stamp':
+            self.mark_tool()
+        else:
+            self.tool.set('Stamp')
+        self.status.set(f'{name} stamp   ·   Click to place')
 
     def choose(self):
         self.pause()
@@ -198,7 +249,17 @@ class Game(BaseGame):
         x, y = event.x // self.cell, event.y // self.cell
         tool = self.tool.get()
         color = self.color
-        if tool == 'Fill':
+        if tool == 'Stamp':
+            used = self.state.get('stamps', [])
+            first = self.stamp_name not in used
+            changed = self.studio.stamp(self.stamp_name, x, y, color)
+            self.render(changed)
+            if first and changed:
+                try:
+                    self.save()
+                except OSError as exc:
+                    self.host.notice.configure(text=f'Could not save stamp. {exc}')
+        elif tool == 'Fill':
             self.render(self.grid.fill(x, y, color))
         else:
             self.render(self.grid.begin(x, y, None if tool == 'Eraser' else color))
@@ -220,30 +281,39 @@ class Game(BaseGame):
     def refresh(self):
         brief = self.studio.brief
         painted = len(self.grid.pixels) - self.grid.pixels.count(None)
-        self.status.set(f'32 × 32     •     {painted} cells painted')
-        self.undo_button.configure(state='normal' if self.grid.undo_steps else 'disabled')
-        self.redo_button.configure(state='normal' if self.grid.redo_steps else 'disabled')
-        self.heading.configure(text=brief.title if brief else 'Free draw')
+        hint = (f'{self.stamp_name} stamp   ·   Click to place' if self.tool.get() == 'Stamp'
+                else 'Select a stamp below the canvas')
+        self.status.set(f'32 × 32    ·    {painted} cells painted     |     {hint}')
+        self.undo_button.state(['!disabled' if self.grid.undo_steps else 'disabled'])
+        self.redo_button.state(['!disabled' if self.grid.redo_steps else 'disabled'])
+        def change(widget, text, **options):
+            if widget.cget('text') != text:
+                widget.configure(text=text, **options)
+        change(self.heading, brief.title if brief else 'Free draw')
         checks = brief.evaluate(self.grid.pixels) if brief else []
         if brief:
-            kind = 'Repeat' if brief.key in self.studio.completed else 'First completion'
-            self.payout.configure(text=f'{kind}  ·  {self.studio.reward} coins')
+            kind = self.studio.kind
+            change(self.payout, f'{kind}  ·  {self.studio.reward} coins')
         else:
-            self.payout.configure(text='Save as pixel data and a 512 × 512 PNG.')
+            change(self.payout, 'Save as pixel data and a 512 × 512 PNG.')
         for i, label in enumerate(self.rules):
             if i < len(checks):
                 passed, text, current = checks[i]
                 mark = '✓' if passed else '○'
-                label.configure(text=f'{mark}  {text}  ·  {current}', foreground='#14695B' if passed else '#455369')
+                change(label, f'{mark}  {text}  ·  {current}', foreground='#14695B' if passed else '#455369')
             else:
                 tip = ('Empty cells look white. Paint with Snow to fill them.',
                        'The eraser returns painted cells to empty.',
                        'Fill spreads to adjoining cells of the same color.',
                        'The bottom row holds your last eight custom colors.')[i]
-                label.configure(text='' if brief else tip, foreground='#505967')
+                change(label, '' if brief else tip, foreground='#505967')
         ready = painted and all(passed for passed, _, _ in checks)
-        self.finish_button.configure(text='Submit commission' if brief else 'Save artwork',
-                                     state='normal' if ready else 'disabled')
+        label = 'Submit commission' if brief else 'Save artwork'
+        if self.studio.project == 'daily':
+            ready = ready and not self.studio.daily_done
+            label = 'Done today · choose another project' if self.studio.daily_done else 'Submit daily prompt'
+        change(self.finish_button, label)
+        self.finish_button.state(['!disabled' if ready else 'disabled'])
 
     def finish(self):
         if not self.running:

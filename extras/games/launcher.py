@@ -1,5 +1,7 @@
 """Tk entry point for the separate games process."""
 import ctypes
+from collections import deque
+import time
 import json
 from pathlib import Path
 import sys
@@ -10,6 +12,8 @@ from .channel import Channel
 from .harbor_map import HarborMap
 from .registry import entries, load_game
 from .shared import theme
+from .shared.player import TITLES, level, update
+from .shared.sound import Sounds
 from .shared.save_manager import SaveManager
 
 
@@ -21,6 +25,14 @@ class Launcher:
         self.storage = storage
         self.settings = settings
         self.progress, notice = storage.load(settings['starting_coins'])
+        self.book = self.toast = self.toast_timer = self.effects = None
+        self.pending = deque()
+        self.player_rules = storage.player_rules = settings.get('player')
+        if self.player_rules:
+            # Reconcile old records silently instead of replaying a backlog of popups.
+            update(self.progress, self.player_rules)
+            self.announced = set(self.progress.games['player']['badges'])
+            self.effects = Sounds(self.progress, settings['sound'])
         self.games = entries(settings)
         self.game = None
         self.closed = False
@@ -44,6 +56,10 @@ class Launcher:
         self.mute_button.pack(side='right', padx=(8, 0))
         self.balance = theme.Balance(header)
         self.balance.pack(side='right')
+        if self.player_rules:
+            self.rank = theme.Button(header, kind='primary', symbol='star', outside=theme.SAND,
+                                     command=self.open_book)
+            self.rank.pack(side='right', padx=(4,8))
         self.word = ttk.Label(header, style='Sand.TLabel')
         self.word.pack(side='right', padx=8)
         self.update_sound_button()
@@ -54,6 +70,47 @@ class Launcher:
         self.notice.pack(fill='x')
         self.menu()
         self.check_parent()
+
+    def open_book(self, collection=False):
+        from .shared.book import Book
+        if self.book:
+            self.book.switch(collection)
+            return
+        if self.game and self.game.running:
+            self.game.pause('Paused while viewing progress')
+        self.book = Book(self, collection)
+
+    def close_book(self):
+        if self.book:
+            self.book.destroy()
+            self.book = None
+
+    def refresh_player(self):
+        if not self.player_rules:
+            return
+        player = self.progress.games['player']
+        title = f"Level {level(player, self.player_rules)}"
+        if self.rank.cget('text') != title:
+            self.rank.configure(text=title)
+        for key in player['badges']:
+            if key not in self.announced:
+                self.announced.add(key)
+                self.pending.append(key)
+        if self.pending and self.toast is None:
+            key = self.pending.popleft()
+            self.toast = theme.Drawing(self.root, width=290, height=38, bg=theme.SAND, highlightthickness=0)
+            theme.rounded(self.toast,0,0,290,38,15,'#FFE3A4')
+            theme.icon(self.toast,'star',20,19,theme.CORAL)
+            self.toast.create_text(41,19,anchor='w',font=theme.BOLD,fill=theme.NAVY,
+                                   text='Achievement  ·  ' + TITLES[key])
+            self.toast.place(relx=.5, y=theme.px(self.root,6),anchor='n')
+            self.effects.preferences = self.progress.preferences
+            self.effects.play('unlock', time.monotonic())
+            self.toast_timer = self.root.after(self.player_rules['popup_ms'], self.hide_toast)
+
+    def hide_toast(self):
+        self.toast.destroy()
+        self.toast = self.toast_timer = None
 
     def update_sound_button(self):
         muted = self.progress.preferences.get('muted', True)
@@ -73,6 +130,8 @@ class Launcher:
                     self.storage.save(self.progress)
             except OSError as exc:
                 self.notice.configure(text=f'Could not save sound preference. {exc}')
+        if self.effects and self.progress.preferences.get('muted', True):
+            self.effects.stop()
         self.update_sound_button()
 
     def fade(self):
@@ -94,6 +153,7 @@ class Launcher:
             self.root.deiconify()
             self.root.lift()
         self.pause_if_away()
+        self.refresh_player()
         self.balance.update_coins(self.progress.wallet.coins, self.settings.get('interface', {}).get('bounce_ms', 280))
         text = 'Word task running' if self.channel.busy else ''
         if self.word.cget('text') != text:
@@ -123,6 +183,7 @@ class Launcher:
             self.game.pause('Paused while away')
 
     def menu(self):
+        self.close_book()
         returning = self.game is not None
         if self.game:
             try:
@@ -140,12 +201,17 @@ class Launcher:
         ttk.Label(self.footer, text='Choose a destination on the map.', foreground=theme.MUTED,
                   font=theme.BOLD).pack(side='left', padx=8)
         theme.Button(self.footer, text='Exit games', symbol='close', command=self.close).pack(side='right')
+        if self.player_rules:
+            for name, symbol, collection in [('Achievements','star',False), ('Collection book','book',True)]:
+                theme.Button(self.footer, text=name, kind='sand', symbol=symbol,
+                             command=lambda flag=collection:self.open_book(flag)).pack(side='left',padx=4)
         if returning:
             self.fade()
 
     def play(self, key):
         if self.game or key not in self.games:
             return
+        self.close_book()
         game = load_game(key)
         self.options.destroy()
         self.footer.destroy()
@@ -170,6 +236,10 @@ class Launcher:
             self.root.destroy()
             self.closed = True
             raise
+        if self.toast_timer:
+            self.root.after_cancel(self.toast_timer)
+        if self.effects:
+            self.effects.close()
         if self.parent_check is not None:
             self.root.after_cancel(self.parent_check)
         if self.fade_cancel:

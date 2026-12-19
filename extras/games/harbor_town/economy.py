@@ -3,6 +3,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 
+from ..pixel_studio.gallery import Gallery
 from ..shared import game_clock
 from .events import Events
 from .ledger import Ledger
@@ -34,6 +35,7 @@ class Town:
         self.ledger = Ledger(self.wallet, self.state, self.day)
         self.events = Events(self, seed)
         self.board = Orders(self, fishing['fish'])
+        self.gallery = Gallery(self)
         self.decor = self.state.setdefault('decor', {})
         self.state.setdefault('active', self.state['seconds'])
         self.state.setdefault('unpaid', False)
@@ -163,8 +165,7 @@ class Town:
     def display_income(self, name):
         items = self.venues[name]['items']
         if name == 'gallery':
-            return sum(self.rules['sample_income_per_10_min' if key in self.samples
-                                  else 'drawing_income_per_10_min'] for key in items)
+            return self.gallery.rate()
         if name == 'aquarium':
             return len(items) * self.rules['fish_income_per_10_min']
         return 0
@@ -196,6 +197,8 @@ class Town:
 
     def withdraw(self, name, key):
         if name not in self.venues or key not in self.venues[name]['items']:
+            return False
+        if name == 'gallery' and self.gallery.reserved(key):
             return False
         items = self.venues[name]['items']
         self.inventory.put_back(key, items[key])
@@ -237,6 +240,7 @@ class Town:
         self.events.tick()
         self.celebration = max(0, self.celebration - 1)
         game_clock.advance(self.clock, 1, self.day_length)
+        self.gallery.expire()
         self.day_ended = self.ledger.rollover(self.day)
         return sales
 

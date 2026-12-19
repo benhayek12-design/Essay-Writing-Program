@@ -7,6 +7,8 @@ from . import BACKGROUND_CHOICES, CUSTOM_LIMIT, custom_color
 from .canvas_model import Grid
 from .commissions import BY_KEY
 from .png_export import png_bytes
+from .prompts import day, prompt
+from .stamps import MASKS
 
 
 class Studio:
@@ -15,7 +17,7 @@ class Studio:
         self.settings = settings
         state = progress.games.setdefault('pixel_studio', {})
         self.project = state.get('project', 'free')
-        if self.project not in BY_KEY:
+        if self.project not in BY_KEY and self.project != 'daily':
             self.project = 'free'
         self.grid = Grid(state.get('draft'))
         self.completed = state.get('completed', {})
@@ -44,10 +46,30 @@ class Studio:
 
     @property
     def brief(self):
-        return BY_KEY.get(self.project)
+        return prompt(self.progress) if self.project == 'daily' else BY_KEY.get(self.project)
+
+    @property
+    def daily_done(self):
+        return self.progress.games['pixel_studio'].get('last_prompt') == day(self.progress)
+
+    @property
+    def kind(self):
+        if self.project == 'daily':
+            return 'Completed today' if self.daily_done else 'Daily prompt'
+        return 'Repeat' if self.project in self.completed else 'First completion'
+
+    def stamp(self, name, x, y, color):
+        changed = self.grid.stamp(x, y, MASKS[name], color)
+        if changed:
+            used = self.progress.games['pixel_studio'].setdefault('stamps', [])
+            if name not in used:
+                used.append(name)
+        return changed
 
     @property
     def reward(self):
+        if self.project == 'daily':
+            return 0 if self.daily_done else self.settings['daily_coins']
         return self.brief.reward(self.settings, self.completed) if self.brief else 0
 
     def remember(self):
@@ -60,6 +82,8 @@ class Studio:
         pixels = self.grid.pixels
         if not any(pixels):
             raise ValueError('Paint some cells first.')
+        if self.project == 'daily' and self.daily_done:
+            raise ValueError('Come back next morning for another prompt.')
         if self.brief and not all(passed for passed, _, _ in self.brief.evaluate(pixels)):
             raise ValueError('Meet every requirement before submitting.')
 
@@ -70,8 +94,11 @@ class Studio:
         key = updated.inventory.finish_drawing(pixels)
         reward = self.reward
         if self.brief:
-            completed = state.setdefault('completed', {})
-            completed[self.project] = completed.get(self.project, 0) + 1
+            if self.project == 'daily':
+                state.update(last_prompt=day(updated), prompts=state.get('prompts', 0)+1)
+            else:
+                completed = state.setdefault('completed', {})
+                completed[self.project] = completed.get(self.project, 0) + 1
             updated.wallet.earn(reward)
             state.pop('draft')
 

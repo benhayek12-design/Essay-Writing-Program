@@ -10,6 +10,10 @@ class Orders:
         self.state = town.state.setdefault('board', dict(remaining=self.rules['window_seconds'],
                                                         filled=[], licensed=[], cycle=0))
 
+        if 'delivered' not in self.state:
+            self.state['delivered'] = len(self.state['licensed']) + sum(
+                k in ('local', 'reef', 'dock', 'deep') for k in self.state['filled'])
+
     def tick(self):
         self.state['remaining'] -= 1
         if not self.state['remaining']:
@@ -65,6 +69,7 @@ class Orders:
         else:
             for uid in chosen:
                 self.town.inventory.take(uid)
+        self.state['delivered'] += 1
         self.state['filled'].append(key)
         self.town.ledger.receive('orders', rule['reward'])
         return True

@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 
 from ..registry import validate_states
 from .inventory import Inventory
+from .player import update, validate_player
 from .wallet import Wallet
 
 
@@ -39,6 +40,8 @@ class Progress:
             result.preferences['muted'] = preferences['muted']
         result.inventory = Inventory.restore(data['inventory'])
         validate_states(data['games'], data['inventory'])
+        if 'player' in data['games']:
+            validate_player(data['games']['player'])
         result.games = data['games']
         return result
 
@@ -62,6 +65,7 @@ class SaveManager:
         self.primary = self.directory / 'save.json'
         self.backup = self.directory / 'save.backup.json'
         self._previous = None
+        self.player_rules = None
 
     def load(self, starting_coins=0):
         self._previous = None
@@ -81,6 +85,8 @@ class SaveManager:
 
     def save(self, progress):
         self.directory.mkdir(parents=True, exist_ok=True)
+        if self.player_rules:
+            update(progress, self.player_rules)
         raw = json.dumps(progress.snapshot(), allow_nan=False, separators=(',', ':')).encode()
         if raw == self._previous and self.primary.is_file() and self.primary.read_bytes() == raw:
             try:

@@ -64,6 +64,10 @@ class Inventory:
         wallet.earn(item['value'])
         return item['value']
 
+    @property
+    def drawing_count(self):
+        return len(self._drawings)
+
     def finish_drawing(self, pixels):
         check_drawing(pixels)
         key = uuid4().hex

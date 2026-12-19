@@ -1,4 +1,5 @@
 """Validate buildings and report items reserved outside the shared inventory."""
+from ..pixel_studio.gallery import validate_gallery
 from ..shared.inventory import check_drawing, check_fish, check_id
 from ..shared.wallet import amount
 from .samples import PRINTS
@@ -31,6 +32,7 @@ def validate_state(state):
                 raise ValueError('Duplicate harbor item.')
             (check_drawing if name == 'gallery' else check_fish)(item)
             placed.add(key)
+    validate_gallery(state)
     validate_business(state)
     return placed
 
@@ -76,6 +78,7 @@ def validate_business(state):
     if 'board' in state:
         board = state['board']
         amount(board['cycle'])
+        amount(board.get('delivered', 0))
         if (not amount(board['remaining']) or not isinstance(board['filled'], list)
                 or set(board['filled']) - {'local', 'blue', 'reef', 'gold', 'green', 'dock', 'deep'}
                 or not isinstance(board['licensed'], list)

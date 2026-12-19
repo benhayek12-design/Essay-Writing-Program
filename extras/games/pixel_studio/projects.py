@@ -4,6 +4,7 @@ from tkinter import ttk
 
 from ..shared import theme
 from .commissions import BRIEFS, PALETTE
+from .prompts import prompt
 
 
 def harbor_stamp(parent, scale):
@@ -63,6 +64,10 @@ def show_projects(game):
     scroll.pack(side='right', fill='y')
     listing.pack(fill='both', expand=True)
     listing.insert('', 'end', iid='free', values=('Free draw', '—'))
+    daily = prompt(studio.progress)
+    listing.insert('', 'end', iid='daily', tags=('prompt',),
+                   values=('Daily  ·  ' + daily.title, 'Done' if studio.daily_done else studio.settings['daily_coins']))
+    listing.tag_configure('prompt', foreground=theme.TEAL, background=theme.FOAM)
     for brief in BRIEFS:
         payout = brief.reward(studio.settings, studio.completed)
         listing.insert('', 'end', iid=brief.key, values=(brief.title, payout))
@@ -79,10 +84,12 @@ def show_projects(game):
                                  'and export a crisp 512 × 512 PNG.')
         else:
             title.configure(text=brief.title)
-            kind = 'Repeat' if brief.key in studio.completed else 'First completion'
+            kind = studio.kind
             reward.configure(text=f'{kind}  ·  {studio.reward} coins')
             lines = [text for _, text, _ in brief.evaluate(studio.grid.pixels)]
-            rules.configure(text='Meet all requirements\n\n' + '\n'.join('•  ' + line for line in lines))
+            tip = ('Resets at 06:00 on the shared fishing and town clock. Only these rules count.\n\n'
+                   if brief.key == 'daily' else 'Meet all requirements\n\n')
+            rules.configure(text=tip + '\n'.join('•  ' + line for line in lines))
 
     listing.selection_set(studio.project)
     listing.focus(studio.project)

@@ -2,15 +2,17 @@
   "starting_coins": 0,
   "debug": false,
   "interface": {"fade_ms": 180, "bounce_ms": 280},
+  "player": {"xp_per_action": 10, "xp_per_level": 100, "popup_ms": 2100},
   "sound": {
     "duration_seconds": {"waves": 1.4, "reel": 0.075, "bite": 0.31, "snap": 0.19, "splash": 0.38,
-                         "crowd": 1.6, "register": 0.34, "alert": 0.65},
+                         "crowd": 1.6, "register": 0.34, "alert": 0.65, "unlock": 0.55},
     "crowd_interval_seconds": 9, "register_interval_seconds": 3,
     "wave_interval_seconds": 5.5,
     "reel_interval_seconds": 0.23
   },
   "pixel_studio": {
     "png_background": "white",
+    "daily_coins": 180,
     "first_percent": 100,
     "repeat_percent": 25,
     "rewards": {
@@ -167,7 +169,20 @@
     "basic_fish": {"name":"Bay Sprat", "cost":6, "value":8, "size":12},
     "sample_art_cost": 60,
     "sample_income_per_10_min": 20,
-    "drawing_income_per_10_min": 165,
+    "drawing_income_per_10_min": 120,
+    "frames": {
+      "pine":{"name":"Driftwood","cost":40,"income":4,"color":"#BB7545"},
+      "shell":{"name":"Sea glass","cost":95,"income":8,"color":"#3BC6B1"},
+      "gilt":{"name":"Sun gold","cost":160,"income":12,"color":"#FFBF39"}
+    },
+    "exhibition": {
+      "income_per_day":60,
+      "themes":{
+        "Open water":["Sky","Sea","Denim","Ice","Navy"],
+        "Orchard":["Lime","Jade","Mint","Pine","Fern"],
+        "Sunset":["Sun","Coral","Peach","Berry","Sand"]
+      }
+    },
     "fish_income_per_10_min": 20,
     "buildings": {
       "stand": {

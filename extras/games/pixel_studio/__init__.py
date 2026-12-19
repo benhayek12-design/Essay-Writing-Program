@@ -2,6 +2,8 @@
 import re
 
 from ..shared.inventory import check_drawing
+from ..shared.wallet import amount
+from .stamps import MASKS
 
 
 CUSTOM_LIMIT = 8
@@ -15,6 +17,11 @@ def custom_color(value):
 
 
 def validate_state(state):
+    stamps = state.get('stamps', [])
+    if not isinstance(stamps, list) or len(stamps) != len(set(stamps)) or set(stamps) - MASKS.keys():
+        raise ValueError('Invalid stamp collection.')
+    amount(state.get('last_prompt', 0))
+    amount(state.get('prompts', 0))
     if 'draft' in state:
         check_drawing(state['draft'])
     if not isinstance(state.get('project', 'free'), str):

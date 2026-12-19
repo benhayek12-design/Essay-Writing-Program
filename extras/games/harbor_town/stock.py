@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from ..pixel_studio.room import thumbnail
 from ..shared import theme
 from .samples import PRINTS
 from .wharf import INK, TEAL, fish
@@ -93,7 +94,10 @@ class Stock(ttk.Frame):
             sold_out = False
         self.shop.state(['disabled' if sold_out or self.town.wallet.coins < cost else '!disabled'])
         full = not self.placed and len(self.items) >= self.town.capacity(self.name)
-        self.move.state(['disabled' if full or not self.keys else '!disabled'])
+        featured = self.art and self.placed and self.town.gallery.reserved(self.selected())
+        if self.art and self.placed:
+            self.move.configure(text='In exhibition' if featured else 'Return to inventory')
+        self.move.state(['disabled' if full or not self.keys or featured else '!disabled'])
 
     def purchase(self):
         if self.game.running:
@@ -120,13 +124,7 @@ class Stock(ttk.Frame):
                 self.show(True, list(self.items)[index])
 
     def picture(self, pixels, x, y, scale=1):
-        # Nearest-neighbor sampling keeps the 32-pixel originals sharp at fractional DPI.
-        size = theme.px(self, 32 * scale)
-        indices = [i * 32 // size for i in range(size)]
-        image = tk.PhotoImage(master=self, width=size, height=size)
-        rows = ['{' + ' '.join(pixels[y*32+x] or '#faf4e3' for x in indices) + '}'
-                for y in indices]
-        image.put(' '.join(rows))
+        image = thumbnail(self, pixels, theme.px(self, 32*scale))
         self.images.append(image)
         self.preview_area.create_image(x, y, image=image, anchor='nw')
 
@@ -141,12 +139,20 @@ class Stock(ttk.Frame):
                 x, y = 82+i%6*35, 2+i//6*36
                 view.create_rectangle(x, y, x+32, y+32, fill='#294d61', width=0)
             for i, (uid, drawing) in enumerate(self.items.items()):
-                self.picture(drawing, 82+i%6*35, 2+i//6*36)
+                x, y = 82+i%6*35, 2+i//6*36
+                frame = self.town.gallery.frame(uid)
+                if frame:
+                    view.create_rectangle(x-1,y-1,x+33,y+33,outline=frame['color'],width=2)
+                self.picture(drawing, x, y)
             if key:
+                frame = self.town.gallery.frame(key)
+                if frame:
+                    view.create_rectangle(4,19,78,93,fill=frame['color'],outline=theme.PAPER)
                 self.picture(self.contents[key], 9, 24, 2)
-            rate = rules['sample_income_per_10_min' if key in self.town.samples
-                         else 'drawing_income_per_10_min']
+            rate = self.town.gallery.income(key)
             description = f'Earns +{rate} when displayed' if key else 'Save in Pixel Studio or buy a print.'
+            if self.placed:
+                self.buttons()
             description += f"    •    Wall earns {self.town.display_income(self.name)} / 10 min"
         elif key:
             item = self.contents[key]

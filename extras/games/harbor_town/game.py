@@ -4,6 +4,7 @@ import time
 from tkinter import ttk
 
 from ..base_game import BaseGame
+from ..pixel_studio.room import open_room
 from ..shared import theme
 from ..shared.sound import Sounds
 from .pages import PAGES, Pages
@@ -55,6 +56,9 @@ class Game(BaseGame):
             button = theme.Button(ribbon, text=text, command=lambda key=key: self.page(key), height=28)
             button.pack(side='left', expand=True, fill='x', padx=2)
             self.tabs[key] = button
+        self.workshop = theme.Button(ribbon, text='Frames & shows', kind='sand', height=28,
+                                     command=lambda:open_room(self))
+        self.workshop.pack(side='left', expand=True, fill='x', padx=2)
         holder = ttk.Frame(parent)
         holder.pack(fill='x')
         holder.rowconfigure(0, minsize=theme.px(parent, 216))
@@ -241,6 +245,9 @@ class Game(BaseGame):
         self.sounds.stop()
 
     def on_start(self):
+        if self.name == 'gallery' and self.name in self.town.venues:
+            self.stock.preview()
+            self.describe()
         self.refresh()
         self.last_tick = time.monotonic()
         self.later(1000, self.tick)
@@ -256,7 +263,12 @@ class Game(BaseGame):
         self.last_tick = now
         previous = self.town.events.active
         before = self.town.wallet.coins
+        exhibiting = self.town.gallery.show
         sales = self.town.tick()
+        if exhibiting and not self.town.gallery.show:
+            if self.name == 'gallery':
+                self.stock.preview()
+            self.feedback.configure(text='Exhibition finished. The pictures can leave the gallery again.')
         tick = self.town.state['active']
         if self.town.events.active != previous and self.town.events.active:
             self.sound('alert')

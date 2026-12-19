@@ -120,7 +120,9 @@ def icon(c, name, x, y, color, s=1):
     def polygon(*p):
         c.create_polygon(*points(p), fill=color, outline='')
 
-    if name == 'coin':
+    if name == 'star':
+        polygon(0,-9,3,-3,9,-3,5,2,6,8,0,5,-6,8,-5,2,-9,-3,-3,-3)
+    elif name == 'coin':
         c.create_oval(*points((-8,-8,8,8)), fill=GOLD, outline='#B67326', width=s)
         c.create_oval(*points((-5,-5,5,5)), outline='#D8892F', width=s)
         line(-1,-2,1,-2,1,2)

@@ -42,7 +42,7 @@ class SoundTests(unittest.TestCase):
     def test_distinct_async_wavs_mute_stops_and_close_removes_files(self):
         self.sound.toggle()
         files = {}
-        for index, cue in enumerate(('splash', 'bite', 'reel', 'snap', 'waves', 'crowd', 'alert', 'register')):
+        for index, cue in enumerate(('splash', 'bite', 'reel', 'snap', 'waves', 'crowd', 'alert', 'register', 'unlock')):
             self.sound.play(cue, index * 3)
             path, flags = self.api.PlaySound.call_args.args
             self.assertEqual(flags, 7)
@@ -54,7 +54,7 @@ class SoundTests(unittest.TestCase):
                 samples = wav.readframes(expected)
                 self.assertTrue(any(samples))
                 files[path] = samples
-        self.assertEqual(len(set(files.values())), 8)
+        self.assertEqual(len(set(files.values())), 9)
         self.sound.toggle()
         self.api.PlaySound.assert_called_with(None, 0)
         self.sound.play('snap', 99)

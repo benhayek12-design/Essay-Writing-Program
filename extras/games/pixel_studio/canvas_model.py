@@ -77,6 +77,22 @@ class Grid:
             self.redo_steps.clear()
             self._before.clear()
 
+    def stamp(self, x, y, mask, color):
+        self.end()
+        if not (0 <= x < SIDE and 0 <= y < SIDE):
+            return []
+        for dy, row in enumerate(mask):
+            for dx, mark in enumerate(row):
+                col, line = x + dx - len(row)//2, y + dy - len(mask)//2
+                if mark == '#' and 0 <= col < SIDE and 0 <= line < SIDE:
+                    index = line * SIDE + col
+                    if self.pixels[index] != color:
+                        self._before[index] = self.pixels[index]
+                        self.pixels[index] = color
+        changed = list(self._before)
+        self.end()
+        return changed
+
     def fill(self, x, y, color):
         self.end()
         if not (0 <= x < SIDE and 0 <= y < SIDE):

@@ -38,6 +38,9 @@ def write_clip(path, cue, duration):
         elif cue == 'register':
             bell = math.sin(math.tau*1320*t) + .4*math.sin(math.tau*1980*t)
             sample = .55*bell*(1-u)**3 + .45*raw*(1-u)**24
+        elif cue == 'unlock':
+            pitch = (659, 830, 988, 1318)[int(u*4)]
+            sample = .35 * math.sin(math.tau*pitch*t) * math.sin(4*math.pi*u)**2
         elif cue == 'alert':
             note = min(2, int(u*3))
             sample = .46 * math.sin(math.tau*(440, 554, 659)[note]*t) * math.sin(3*math.pi*u)**2
