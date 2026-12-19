@@ -10,7 +10,7 @@ from tkinter import ttk
 
 from .channel import Channel
 from .harbor_map import HarborMap
-from .registry import entries, load_game
+from .registry import GAMES, load_game
 from .shared import theme
 from .shared.player import TITLES, level, update
 from .shared.sound import Sounds
@@ -33,7 +33,7 @@ class Launcher:
             update(self.progress, self.player_rules)
             self.announced = set(self.progress.games['player']['badges'])
             self.effects = Sounds(self.progress, settings['sound'])
-        self.games = entries(settings)
+        self.games = GAMES.copy()
         self.game = None
         self.closed = False
         self.parent_check = None

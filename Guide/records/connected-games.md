@@ -8,7 +8,7 @@ Phase 1 covers the launcher, shared rules and an empty debug game. Open Games tw
 
 - [Essay Writer](../../Essay_Writer_V19.py) retains the [Tk worker queue](../references/ui-events.md). The existing 150 ms poll checks child exit. Root destruction signals shutdown, including deferred exit after writing. Live and resumed writing, additions, sittings, preview, the Word experiment, Diagnostics opening in Word and instant export report activity. Instant export still runs synchronously on the Tk thread.
 - [Parent controller](../../extras/game_menu.py) launches a child through the current interpreter. The [Windows channel](../../extras/games/channel.py) carries only open, Word activity and window activation flags. The child checks them on its own Tk thread. Python startup skips site hooks and external Python paths because pywin32 otherwise preloads bootstrap modules.
-- [Launcher](../../extras/games/launcher.py), [registry](../../extras/games/registry.py), [common controls](../../extras/games/base_game.py) and [empty game](../../extras/games/test_game/game.py) support one active game. Set `debug` to `true` in [settings.json](../../extras/games/settings.json) and reopen Games for the empty game. The default is hidden. New game folders expose a Game class in game.py.
+- The [launcher](../../extras/games/launcher.py), [registry](../../extras/games/registry.py) and [common controls](../../extras/games/base_game.py) support one active game. The empty game used during Phase 1 was retired in Phase 5. New game folders expose a Game class in game.py.
 - [Save manager](../../extras/games/shared/save_manager.py), [wallet](../../extras/games/shared/wallet.py) and [inventory](../../extras/games/shared/inventory.py) use version 1 of save.json and one save.backup.json in `%LOCALAPPDATA%\EssayWriterGames`. A session.lock file protects the save from a second writer. Temporary files are flushed and replaced within the same directory. A missing or invalid primary falls back to the backup. An unusable pair produces a fresh start with a warning.
 - Source distribution still includes the extras directory. A future PyInstaller build needs a separate child entry point or early dispatch before importing Essay Writer. A frozen sys.executable starts the bundled program. Include settings.json as data and collect dynamically loaded game packages.
 
@@ -239,3 +239,94 @@ A separate temporary save made with the game sources from `55c9d82` retained eve
 | Mean | 1.018 | 53.44 | 20.912 | 39.69 | 11.95 | 23.92 |
 
 The higher animation rates increased average games CPU use from 14.13% to 20.91% of one core in this workload, within the new 25% budget. Harbor Town received the shared interface and display scaling changes only. Its Part B gameplay and Phase 5 remain pending.
+
+## Phase 5 · Windows release verification
+
+The [games guide](../../extras/games/README.md) covers the header shortcut, controls, shared save, backup and [balance settings](../../extras/games/settings.json). The three games run one at a time in a separate, muted-by-default process. Pixel Studio stays available on focus loss. Deep Catch and Harbor Town pause and require Resume. No Word automation lives in the games package. The main Windows source, parent controller and Mac edition remain unchanged in Phase 5.
+
+The final release includes the harbor map, fishing weather and equipment, town events, staff, decorations, order board, ledger, daily drawing prompts, stamps, frames, exhibitions, the shared collection and 30 achievements. The empty Phase 1 game and debug registration have been removed. The launcher tests now exercise a real fishing session. `debug` is false. No sample saves ship with the games. Test storage was disposable.
+
+### Progression and player XP
+
+`python -B -S tests/games/estimate_town.py` models ten seeds per route. The mixed route rotates through two-minute sessions in town, fishing and drawing. It uses 1,056 coins per ten minutes of standard fishing, deducts fish reserved for orders, completes a commission per drawing session and hangs originals as space permits. The model uses 120 coins per original per ten active town minutes, without optional frames or shows. Completion includes four venues, eight staff, eight upgrades and four decorations. These are estimates, not timed human play.
+
+The first rerun averaged 252.00 minutes mixed and 265.01 minutes town-only. The mixed average exceeded the four-hour target's ten-minute tolerance. Lowering only the aquarium from 6,000 to 4,500 coins gave the following means. Mixed play finished first in all ten pairs.
+
+| Milestone | Mixed minutes | Town-only minutes |
+| --- | ---: | ---: |
+| Free stand | 0 | 0 |
+| Gallery | 48.00 | 57.14 |
+| Restaurant | 85.63 | 121.55 |
+| Aquarium | 117.81 | 157.36 |
+| Complete | 242.70 | 253.09 |
+
+The [player rules](../../extras/games/shared/player.py) award 10 XP per original, catch, town investment or delivery. Level 1 starts at zero. Each step from level `n` costs `round(100 × 1.15 ** (n − 1))` XP. Each cost is rounded independently before summing. The cap is level 50. The saved total and credited actions remain unchanged when recalculating the level and progress bar. A temporary save built with Part D commit `67d2122` retained all fields after two reloads. Its 520 XP mapped from level 6 to level 5. Entering town after a day elapsed in fishing moved the complete prior ledger into history without earning coins.
+
+The [standard fishing simulation](../../tests/games/estimate_fishing.py) averaged 38.983 catches and 1,056.39 coins in ten minutes across 100 seeds in each of three locations. At 20 minutes per game per hour, 77.97 catches, ten originals and 12.93 completed orders per hour yield about 1,009 XP per hour. The order rate is the mean of deliveries per elapsed hour in the ten mixed runs. This steady-rate projection omits one-time investment XP, assumes continued play at that pace and excludes pauses. The cap takes considerably longer than the town unlocks.
+
+| Player level | Cumulative XP | Estimated mixed play |
+| --- | ---: | ---: |
+| 10 | 1,678 | 1 h 40 min |
+| 25 | 18,417 | 18 h 15 min |
+| 50 | 627,541 | 622 h |
+
+### Final regressions
+
+Windows, December 19, 2026, Python 3.15.2 and desktop Microsoft Word 16.0. Each test process received a temporary `LOCALAPPDATA` before importing Essay Writer. All generated documents, saves and benchmark fixtures were temporary. Commands ran from the project root with the installed Python interpreter.
+
+| Command | Passed | Skipped |
+| --- | ---: | ---: |
+| `python -B tests/test_tables.py --word -v` | 58 | 1 initially |
+| `python -B -m unittest discover -s tests -p test_powerpoint_experiment.py -v` | 5 | 0 |
+| `python -B tests/test_games.py -v` | 2 | 0 |
+| `python -B -m unittest discover -s tests/games` | 138 | 0 |
+| `python -B tests/test_tables.py --word WordTableTests.test_batman_source_when_supplied -v` | 1 | 0 |
+| Unique tests after the fixture run | 204 | 0 outstanding |
+
+All seven native Word checks ran. The first run lacked the optional fixture path. A local copy with a shorter filename matched the topic and the centered References label with three entries. The final standalone check used `ESSAY_WRITER_BATMAN_DOCX` pointing to a temporary copy. It verified the label, absence of an outline heading and forced page break, and three entries. The input and its copy remained byte-identical. The PowerPoint suite uses test doubles and disposable packages.
+
+Two checks needed correction during verification.
+
+- When Word omitted the default left alignment from both paragraph and style XML, the layout test read a missing value. Reopening the actual file in Word showed alignment 0 and a 36-point first line indent after both headings and the table. The test now checks the reopened Word paragraphs as well as the stored styles. The document writer is unchanged.
+- Under load, the fishing test pumped the event loop after resuming, so the waiting clock advanced by a legitimate frame. The test now reloads the disk save, checks the waiting state before starting and again before the first scheduled frame, and verifies that exactly one timer starts.
+
+A clean-interpreter import observer saw no attempt to load game modules at startup or after the first three header clicks. The last click loaded only `extras.game_menu`, `extras.games` and `extras.games.channel` in the parent. The separate windowless child probe opened all three games and checked for forbidden Word and document modules.
+
+### Live Word checks
+
+An isolated Tk driver used Essay Writer's Start command. For game runs it clicked the four header letters and selected a game in the separate process. The same four-paragraph essay (137 words including the title, with bold and italic text) went through Essay Writer's Start worker and a fresh desktop Word instance each time. The driver supplied a disposable path, skipped the interactive date prompt and countdown, and set letter delays, corrections and breaks to zero. All 762 native insertions and the midpoint and completion saves ran. The driver suppressed the final Windows shell reopen to keep test documents out of the user's Word session.
+
+Each completed DOCX passed the writer's text, metadata and link checks. The comparison used paragraph text, paragraph styles, alignment, indentation, spacing, run formatting, headers, page dimensions and margins. It excluded package timestamps and other variable file metadata. Each normal run displayed Word activity. The automatic focus pause remained enabled. Essay Writer's ordinary close handler ended each child with exit code zero. Decoded on-disk saves matched the child's final state, including the stamped draft, Reef location and adjusted fish stand price respectively.
+
+| Run | Result |
+| --- | --- |
+| Games closed | Complete control document |
+| Pixel Studio | Matched control. Native instant export also passed. The synchronous export kept the main interface busy for 14.73 seconds. |
+| Deep Catch | Matched control |
+| Harbor Town | Matched control |
+| Forced crash | Terminated the isolated Deep Catch child after insertion 50. The existing poll noticed the crash while Word was still writing. The next 712 insertions completed and the saved essay matched the control. |
+
+### Final performance
+
+`python -B tests/games/measure_performance.py --matrix` ran three fresh processes per configuration. Each used a new temporary app directory and a disposable document. Startup measures process creation through the first Tk update, before any game opens, with the interactive date prompt skipped. Each run checks that game imports are absent at startup. Differences in startup across configurations reflect separate launches.
+
+The original row uses the historical three-run mean under Verification. Each cell after startup pairs CPU as a percent of one logical core with average working set in MiB. Samples last five seconds each, with memory taken about every 250 ms. The Word sample starts at the first successful native insertion and requires sustained typing. Word's own process is excluded. The editor was idle or typing while the separate, muted game process stayed active. The benchmark driver bypasses focus pause only in the test process. Its workloads are repeated stamps and undo/redo, fishing in each location, and a fully built town in a nighttime storm.
+
+| Configuration | Start ms | Editor idle | Editor typing | Game with idle editor | Game during typing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original baseline | 2,945.1 | 2.123% / 52.348 | 2.711% / 58.697 | — | — |
+| Games closed | 2230.6 | 0.601% / 52.316 | 1.507% / 58.617 | — | — |
+| Pixel Studio | 2097.9 | 1.420% / 53.531 | 2.727% / 59.594 | 19.811% / 43.758 | 16.971% / 44.125 |
+| Deep Catch | 2059.5 | 1.511% / 53.399 | 1.814% / 59.551 | 12.869% / 40.142 | 14.303% / 40.288 |
+| Harbor Town | 2048.8 | 1.303% / 53.440 | 2.008% / 59.461 | 8.408% / 47.334 | 8.639% / 47.344 |
+
+With games closed, mean editor working set was 0.032 MiB lower idle and 0.080 MiB lower typing than the original. The short runs do not establish a speedup. With a game active the editor used about 1.1–1.2 MiB more than the current closed run when idle and 0.8–1.0 MiB more while typing, consistent with opening the parent process controller, communication channel and process monitoring handle. Most additional memory belongs to the separate child. Each game averaged under 25% of one core in both conditions. Night storm ticks matched the full town run in all three trials (45, 47, 47).
+
+### Manual repeat checks
+
+All requested live checks ran on desktop Word. To repeat on another Windows setup, use a disposable app profile and separate output paths. Keep unsaved personal documents out of the test.
+
+1. Save the same short essay through Start once with Games closed and once with each game open. Compare the saved paragraphs, formatting, margins and headers. The test harness skipped automatic shell reopening. Check that Word also opens the finished file normally on your PC.
+2. With Pixel Studio open, use **Save complete Word file** and check the saved text and the Word activity indicator. When Word comes to the front, verify that fishing and town play pause until Resume.
+3. Make a drawing edit, select a fishing location or change a stand price. Close Essay Writer with each game open in turn. Reopen it and confirm that the game window closed and the last edit survived.
+4. For a repeat crash test only in disposable storage, identify the Games child by its window and process ID. End only that child during Start. Verify that Word completes the same document and the secret sequence can reopen Games.

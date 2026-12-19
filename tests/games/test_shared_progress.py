@@ -15,7 +15,7 @@ from extras.games.pixel_studio.prompts import PROMPTS
 from extras.games.pixel_studio.stamps import MASKS
 from extras.games.pixel_studio.studio import Studio
 from extras.games.shared.book import album
-from extras.games.shared.player import TITLES, level, update
+from extras.games.shared.player import TITLES, level, level_progress, update
 from extras.games.shared.save_manager import Progress, SaveManager
 from tests.games.test_deep_catch import hook, land
 from tests.games.test_pixel_studio import solution
@@ -93,6 +93,30 @@ class SharedTests(unittest.TestCase):
                 studio.finish(self.storage)
         self.assertEqual(studio.progress.snapshot(), old)
         self.assertFalse(studio.daily_done)
+
+    def test_xp_curve_boundaries_and_cap(self):
+        from decimal import Decimal
+
+        total = 0
+        for previous in range(1, 50):
+            cost = round(100 * Decimal('1.15') ** (previous-1))
+            self.assertEqual(level_progress({'xp':total}, RULES), (previous, 0))
+            self.assertEqual(level_progress({'xp':total+cost-1}, RULES),
+                             (previous, (cost-1)/cost))
+            total += cost
+        for xp in (total, total+1, 10**9):
+            self.assertEqual(level_progress({'xp':xp}, RULES), (50, 1))
+
+    def test_existing_xp_is_preserved_and_releveled_without_new_credits(self):
+        old = Progress()
+        old.games['player'] = dict(xp=520, credits={'deep_catch':52}, badges=['bite','angler'])
+        self.storage.primary.write_text(json.dumps(old.snapshot()))
+        loaded, warning = self.storage.load()
+        self.assertFalse(warning)
+        self.assertFalse(update(loaded, RULES))
+        self.assertEqual(level(loaded.games['player'], RULES), 5)
+        self.storage.save(loaded)
+        self.assertEqual(self.storage.load()[0].snapshot(), old.snapshot())
 
     def test_identical_xp_and_level_credit_across_games(self):
         rules = dict(RULES, xp_per_action=17, xp_per_level=34)

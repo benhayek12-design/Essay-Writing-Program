@@ -780,7 +780,7 @@ class WordTableTests(unittest.TestCase):
         self.assertTrue(saved[-1].endswith(blocks[1].parts[0].text + '\r'))
         self.assertTrue(''.join(typed).endswith('After the table.'))
 
-    def assert_body_styles(self):
+    def assert_body_styles(self, native_alignment=None):
         doc = Document(self.path)
         heading = next(p for p in doc.paragraphs if p.text == 'Centered heading')
         self.assertEqual(heading.style.paragraph_format.alignment, WD_ALIGN_PARAGRAPH.CENTER)
@@ -792,6 +792,12 @@ class WordTableTests(unittest.TestCase):
             formatting = paragraph.paragraph_format
             style_formatting = paragraph.style.paragraph_format
             alignment = formatting.alignment if formatting.alignment is not None else style_formatting.alignment
+            if native_alignment is not None:
+                # Word can omit w:jc when the paragraph inherits the default.
+                # Check the reopened document's actual alignment even when XML is silent.
+                self.assertEqual(native_alignment[text], WD_ALIGN_PARAGRAPH.LEFT)
+                if alignment is None:
+                    alignment = native_alignment[text]
             indent = (formatting.first_line_indent if formatting.first_line_indent is not None
                       else style_formatting.first_line_indent)
             self.assertEqual(alignment, WD_ALIGN_PARAGRAPH.LEFT)
@@ -810,7 +816,13 @@ class WordTableTests(unittest.TestCase):
     @unittest.skipUnless(WITH_WORD, 'requires desktop Word and pywin32')
     def test_body_style_after_centered_heading_and_table_in_live_word(self):
         self.type_in_word(self.style_test_blocks())
-        self.assert_body_styles()
+        with writer.word_application(visible=False) as word:
+            doc = word.Documents.Open(str(self.path), ReadOnly=True, AddToRecentFiles=False)
+            try:
+                alignment = {p.Range.Text.rstrip('\r'): p.Format.Alignment for p in doc.Paragraphs}
+            finally:
+                doc.Close(SaveChanges=0)
+        self.assert_body_styles(alignment)
 
     @unittest.skipUnless(WITH_WORD, 'requires desktop Word and pywin32')
     def test_live_citation_year_suffixes(self):

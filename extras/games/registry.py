@@ -5,13 +5,6 @@ from importlib import import_module
 GAMES = {'pixel_studio': 'Pixel Studio', 'deep_catch': 'Deep Catch', 'harbor_town': 'Harbor Town'}
 
 
-def entries(settings):
-    games = GAMES.copy()
-    if settings['debug']:
-        games['test_game'] = 'Test Game'
-    return games
-
-
 def load_game(key):
     return import_module(f'.{key}.game', __package__).Game
 

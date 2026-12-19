@@ -2,7 +2,7 @@
 from tkinter import ttk
 
 from . import theme as t
-from .player import ACHIEVEMENTS, GAMES, level
+from .player import ACHIEVEMENTS, GAMES, level_progress
 from ..deep_catch.tackle_box import NOTES
 from ..pixel_studio.stamps import MASKS, paint_icon
 
@@ -140,12 +140,11 @@ class Book(ttk.Frame):
         self.button(704,16,86,'Close',self.host.close_book)
         rules = self.host.settings['player']
         xp = self.player['xp']
-        n = level(self.player, rules)
-        stride = rules['xp_per_level']
-        self.text(339,15,f'Level {n}    ·    {xp:,} XP',t.BOLD)
-        t.rounded(p,474,10,633,21,6,t.FOAM)
-        if xp % stride:
-            t.rounded(p,474,10,474+159*(xp%stride)/stride,21,6,t.TEAL)
+        n, fraction = level_progress(self.player, rules)
+        self.text(326,15,f'Level {n}    ·    {xp:,} XP',t.BOLD)
+        t.rounded(p,500,10,640,21,6,t.FOAM)
+        if fraction:
+            t.rounded(p,500,10,500+140*fraction,21,6,t.TEAL)
         if self.collection:
             self.items()
         else:

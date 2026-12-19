@@ -9,13 +9,17 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from extras.games.registry import entries
+from extras.games.registry import GAMES
+
+
+SETTINGS = json.loads((Path(__file__).resolve().parents[2] / 'extras/games/settings.json').read_text())
 
 
 class RegistryTests(unittest.TestCase):
-    def test_debug_only(self):
-        self.assertNotIn('test_game', entries({'debug': False}))
-        self.assertIn('test_game', entries({'debug': True}))
+    def test_release_menu(self):
+        self.assertIs(SETTINGS['debug'], False)
+        self.assertNotIn('test_game', GAMES)
+        self.assertTrue({'pixel_studio', 'deep_catch', 'harbor_town'} <= GAMES.keys())
 
 
 @unittest.skipUnless(os.name == 'nt', 'Requires Windows Tk')
@@ -37,11 +41,8 @@ from extras.games import launcher
 
 class Probe(launcher.Launcher):
     def __init__(self, root, channel, storage, settings):
-        super().__init__(root, channel, storage, dict(settings, debug=True))
-        self.play('test_game')
+        super().__init__(root, channel, storage, settings)
         root.update()
-        self.game.start()
-        self.menu()
         next(button for button in self.options.winfo_children()
              if button.cget('text') == 'Pixel Studio').invoke()
         root.update()
@@ -89,7 +90,7 @@ launcher.main(sys.argv[1])
         self.assertEqual(data['busy'], 'Word task running')
         self.assertFalse(data['console'])
         self.assertEqual(data['running'], data['foreground'])
-        self.assertIn('extras.games.test_game.game', data['modules'])
+        self.assertNotIn('extras.games.test_game.game', data['modules'])
         self.assertIn('extras.games.pixel_studio.game', data['modules'])
         self.assertIn('extras.games.deep_catch.game', data['modules'])
         self.assertIn('extras.games.harbor_town.game', data['modules'])
@@ -109,15 +110,15 @@ launcher.main(sys.argv[1])
         from extras.games.launcher import Launcher, tk, SaveManager
         root = tk.Tk()
         signals = Mock(open=True, busy=False, activation=0)
-        host = Launcher(root, signals, SaveManager(), dict(starting_coins=0, debug=True))
+        host = Launcher(root, signals, SaveManager(), SETTINGS)
         self.addCleanup(host.close)
         # Exercise real Tk focus events even if Windows keeps the test in the background.
         host.in_foreground = Mock(return_value=True)
         other = tk.Toplevel(root)
         root.update()
-        host.play('test_game')
+        host.play('deep_catch')
         game = host.game
-        host.play('test_game')
+        host.play('harbor_town')
         self.assertIs(host.game, game)
         root.focus_force()
         game.action.invoke()

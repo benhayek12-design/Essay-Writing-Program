@@ -98,7 +98,17 @@ class FishingWindowTests(unittest.TestCase):
         self.assertEqual(saved['location'], 'reef')
         self.assertFalse(game.timers)
         self.host.menu()
-        self.open_game()
+        restored, notice = self.storage.load()
+        self.assertFalse(notice)
+        self.assertEqual(restored.games['deep_catch'], saved)
+        self.host.progress = restored
+        self.host.play('deep_catch')
+        self.game = self.host.game
+        self.root.update()
+        self.assertEqual(self.game.state, saved)
+        self.assertFalse(self.game.timers)
+        # Compare before pumping Tk again. Once resumed, a frame may legitimately run.
+        self.game.action.invoke()
         self.assertEqual(self.game.state, saved)
         self.assertEqual(len(self.game.timers), 1)
         self.game.help()

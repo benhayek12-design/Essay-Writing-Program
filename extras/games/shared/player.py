@@ -1,4 +1,7 @@
 """Shared experience and achievements derived from permanent game records."""
+from bisect import bisect_right
+from functools import lru_cache
+
 from .wallet import amount
 
 
@@ -56,8 +59,29 @@ def validate_player(player):
         raise ValueError('Invalid achievements.')
 
 
+@lru_cache(maxsize=8)
+def thresholds(first, growth):
+    """Total XP at each level, rounding each cost once without compounding rounding errors."""
+    totals = [0]
+    for step in range(49):
+        cost = round(first * (1 + growth / 100) ** step)
+        totals.append(totals[-1] + cost)
+    return tuple(totals)
+
+
+def level_progress(player, rules):
+    """Derive the level and progress bar from lifetime XP, including older saves."""
+    totals = thresholds(rules['xp_per_level'], rules['xp_growth_percent'])
+    xp = player['xp']
+    current = bisect_right(totals, xp)
+    if current == len(totals):
+        return current, 1.0
+    start = totals[current-1]
+    return current, (xp - start) / (totals[current] - start)
+
+
 def level(player, rules):
-    return player['xp'] // rules['xp_per_level'] + 1
+    return level_progress(player, rules)[0]
 
 
 def update(progress, rules):

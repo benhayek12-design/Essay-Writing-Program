@@ -2,7 +2,7 @@
   "starting_coins": 0,
   "debug": false,
   "interface": {"fade_ms": 180, "bounce_ms": 280},
-  "player": {"xp_per_action": 10, "xp_per_level": 100, "popup_ms": 2100},
+  "player": {"xp_per_action": 10, "xp_per_level": 100, "xp_growth_percent": 15, "popup_ms": 2100},
   "sound": {
     "duration_seconds": {"waves": 1.4, "reel": 0.075, "bite": 0.31, "snap": 0.19, "splash": 0.38,
                          "crowd": 1.6, "register": 0.34, "alert": 0.65, "unlock": 0.55},
@@ -222,7 +222,7 @@
         ]
       },
       "aquarium": {
-        "name":"Aquarium", "cost":6000, "price":8, "min_price":3, "max_price":15,
+        "name":"Aquarium", "cost":4500, "price":8, "min_price":3, "max_price":15,
         "no_demand_price":16, "customers_per_10_min":25, "slots":2,
         "staff":[
           {"name":"Ray, keeper", "cost":1100, "customers":12},
