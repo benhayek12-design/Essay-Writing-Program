@@ -195,3 +195,64 @@ class TownWindowTests(unittest.TestCase):
         self.assertEqual(game.state['earned'], 0)
         self.assertEqual(game.town.wallet.coins, coins)
         self.assertEqual(game.town.venues['stand']['staff'], 1)
+
+    def test_pages_decorate_orders_and_closing_ledger(self):
+        game = self.game
+        town = game.town
+        game.tabs['decorate'].invoke()
+        game.pages.buttons['bench'].invoke()
+        game.wharf.event_generate('<Button-1>', x=round(538*game.wharf.factor), y=round(77*game.wharf.factor))
+        self.assertEqual(town.decor['bench'], 2)
+        game.tabs['manage'].invoke()
+        for _ in range(2):
+            game.stock.shop.invoke()
+        game.tabs['orders'].invoke()
+        game.pages.buttons['local'].invoke()
+        self.assertTrue(game.pages.buttons['local'].instate(['disabled']))
+        self.assertFalse(town.inventory.available('fish'))
+        game.tabs['team'].invoke()
+        self.root.update()
+        self.assertTrue(game.pages.winfo_ismapped())
+        game.tabs['manage'].invoke()
+        game.purchases['staff'].invoke()
+        self.assertEqual(town.level, 2)
+        self.assertIn('Level 2', game.feedback.cget('text'))
+        town.clock['clock'] = 599
+        with patch.object(game, 'later'):
+            game.last_tick -= 1
+            game.tick()
+        self.root.update()
+        self.assertEqual(game.pages.page, 'ledger')
+        self.assertEqual(game.pages.selected_day, 1)
+        game.pages.buttons['today'].invoke()
+        self.assertIsNone(game.pages.selected_day)
+        game.pages.buttons[1].invoke()
+        self.assertEqual(game.pages.selected_day, 1)
+        self.host.menu()
+        self.open_game()
+        self.assertEqual(self.game.town.ledger.history, town.ledger.history)
+        self.assertEqual(self.game.town.decor, town.decor)
+
+    def test_customers_storm_lights_and_sound_dispatch(self):
+        game = self.game
+        t = game.town
+        t.clock['clock'] = 340
+        with patch.object(game.sounds, 'play') as play, patch.object(game, 'later'):
+            self.host.mute_button.invoke()
+            self.assertFalse(game.sounds.muted)
+            for _ in range(10):
+                game.last_tick -= 1
+                game.tick()
+            self.assertTrue(game.wharf.crowd.lines['stand'])
+            self.assertIn('Night', game.status.get())
+            t.events.data['remaining'] = 1
+            with patch.object(t.events, 'roll') as rng:
+                rng.return_value.choices.return_value = ['storm']
+                game.last_tick -= 1
+                game.tick()
+            self.assertIn('Dock closed', game.status.get())
+            self.assertFalse(game.wharf.crowd.lines['stand'])
+            self.assertTrue(game.wharf.find_withtag('life'))
+            self.assertEqual({item.args[0] for item in play.call_args_list}, {'crowd', 'register', 'alert'})
+            self.host.mute_button.invoke()
+            self.assertTrue(self.storage.load()[0].preferences['muted'])

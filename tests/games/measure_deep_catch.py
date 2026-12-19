@@ -1,4 +1,4 @@
-"""Three Windows desktop trials. Use --storm for night rain or --town for Harbor Town."""
+"""Three Windows desktop trials. Use --storm for night rain or --town --storm for a fully built stormy town."""
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 SECONDS = 30
 
 
-def stock_town(game):
+def stock_town(game, storm=False):
     """Benchmark a mature town with a full gallery, six fish and all upgrades."""
     from extras.games.harbor_town.samples import PRINTS, print_pixels
 
@@ -24,6 +24,11 @@ def stock_town(game):
         for group in ('staff', 'upgrades'):
             while town.buy(name, group):
                 pass
+    for i, item in enumerate(town.rules['decorations']):
+        assert town.decorate(item, i)
+    if storm:
+        town.clock['clock'] = 335
+        assert town.events.start('storm')
     for _ in PRINTS:
         town.place('gallery', town.buy_print())
     for i in range(town.capacity('gallery') - len(PRINTS)):
@@ -32,6 +37,11 @@ def stock_town(game):
         town.place('gallery', town.inventory.finish_drawing(pixels))
     for _ in range(town.capacity('aquarium')):
         town.place('aquarium', town.buy_fish())
+    assert town.level == 10 and len(town.decor) == 4
+    for name in town.plans:
+        assert all(town.next_purchase(name, group) is None for group in ('staff', 'upgrades'))
+    for name in ('gallery', 'aquarium'):
+        assert len(town.venues[name]['items']) == town.capacity(name)
     game.select('gallery')
 
 
@@ -44,7 +54,18 @@ def play(channel, location):
             super().__init__(root, signals, storage, settings)
             if location.startswith('town'):
                 self.play('harbor_town')
-                stock_town(self.game)
+                stock_town(self.game, 'storm' in location)
+                self.storm_ticks = 0
+                town = self.game.town
+                tick = town.tick
+
+                def measured_trade():
+                    result = tick()
+                    if town.night and town.events.active == 'storm' and not town.served['stand']:
+                        self.storm_ticks += 1
+                    return result
+
+                town.tick = measured_trade
                 self.game.start()
                 (storage.directory / 'ready').touch()
                 return
@@ -112,7 +133,7 @@ def play(channel, location):
 
         def close(self):
             if location.startswith('town'):
-                stats = [self.game.state['seconds'], self.game.state['earned']]
+                stats = [self.game.state['seconds'], self.game.state['earned'], self.storm_ticks]
             else:
                 stats = [self.frames, self.game.animation, self.minimum, self.progress.wallet.coins,
                          self.fight_frames / self.fight_seconds, self.min_ambient, self.rain_frames, self.paints,
@@ -185,7 +206,9 @@ def measure(location):
             raise RuntimeError('Game process failed.')
     stats = json.loads((folder / 'stats.json').read_text())
     if location.startswith('town'):
-        ticks, coins = stats
+        ticks, coins, storm_ticks = stats
+        if 'storm' in location:
+            assert ticks == storm_ticks
         assert SECONDS - 2 <= ticks <= SECONDS + 1 and coins > 0
         print(location, 'ticks', ticks, 'coins', coins)
         print('RESULT', usage[0], working[0], usage[1], working[1])
@@ -213,7 +236,8 @@ if __name__ == '__main__':
         town = '--town' in sys.argv
         places = ('town1', 'town2', 'town3') if town else ('dock', 'reef', 'deep_water')
         if '--storm' in sys.argv:
-            places = ('storm1', 'storm2', 'storm3')
+            prefix = 'townstorm' if town else 'storm'
+            places = [prefix + str(i) for i in range(1, 4)]
         for place in places:
             with tempfile.TemporaryDirectory() as temp:
                 trial = subprocess.run([sys.executable, '-B', __file__, 'measure', place], text=True,

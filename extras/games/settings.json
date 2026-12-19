@@ -3,7 +3,9 @@
   "debug": false,
   "interface": {"fade_ms": 180, "bounce_ms": 280},
   "sound": {
-    "duration_seconds": {"waves": 1.4, "reel": 0.075, "bite": 0.31, "snap": 0.19, "splash": 0.38},
+    "duration_seconds": {"waves": 1.4, "reel": 0.075, "bite": 0.31, "snap": 0.19, "splash": 0.38,
+                         "crowd": 1.6, "register": 0.34, "alert": 0.65},
+    "crowd_interval_seconds": 9, "register_interval_seconds": 3,
     "wave_interval_seconds": 5.5,
     "reel_interval_seconds": 0.23
   },
@@ -112,10 +114,60 @@
     ]
   },
   "harbor_town": {
+    "autosave_seconds": 30,
+    "rushes": [
+      {"name":"Morning", "start":7, "end":9, "percent":125},
+      {"name":"Lunch", "start":12, "end":14, "percent":155},
+      {"name":"Evening", "start":17, "end":20, "percent":135}
+    ],
+    "wages": {"interval_seconds":60, "per_staff":4, "tired_percent":55, "happy_percent":115,
+              "late_hours":[22, 6]},
+    "scene": {"queue_seconds":18, "walk_seconds":5, "max_queue":6, "thought_seconds":4,
+              "long_wait_seconds":6, "celebrate_seconds":6, "rain_stride":13},
+    "events": {
+      "gap_seconds":[60,110],
+      "critic_quality":2, "critic_rating_change":2, "critic_limit":4,
+      "choices":{
+        "festival":{"name":"Lantern festival", "weight":30, "seconds":44, "percent":155},
+        "storm":{"name":"Harbor storm", "weight":20, "seconds":48, "percent":65},
+        "critic":{"name":"Food critic", "weight":25, "seconds":36, "percent":100},
+        "boat":{"name":"Tourist boat", "weight":25, "seconds":36, "percent":210}
+      }
+    },
+    "orders": {
+      "window_seconds":180,
+      "local":{"count":2,"reward":24},
+      "reef":{"count":3,"reward":255,"location":"reef"},
+      "dock":{"count":3,"reward":225,"location":"dock"},
+      "deep":{"count":3,"reward":275,"location":"deep_water"},
+      "blue":{"count":1,"reward":220,"colors":["Sea","Sky","Navy","Denim","Ice"]},
+      "gold":{"count":1,"reward":220,"colors":["Sun","Sand","Ochre"]},
+      "green":{"count":1,"reward":220,"colors":["Jade","Pine","Mint","Lime","Moss"]},
+      "rotation":[["reef","blue"],["dock","gold"],["deep","green"]]
+    },
+    "rating_percent_per_point":2,
+    "decorations":{
+      "bench":{"name":"Bench","cost":230,"rating":1},
+      "flowers":{"name":"Flowers","cost":360,"rating":1},
+      "lamp":{"name":"Lamp","cost":540,"rating":2},
+      "fountain":{"name":"Fountain","cost":960,"rating":3}
+    },
+    "levels":[
+      {"investments":1,"decoration":"bench"},
+      {"investments":2,"name":"Market flags","venue":"stand","customers":4},
+      {"investments":4,"decoration":"flowers"},
+      {"investments":6,"name":"Art tours","venue":"gallery","customers":4},
+      {"investments":8,"decoration":"lamp"},
+      {"investments":10,"name":"Chef's menu","venue":"restaurant","customers":5},
+      {"investments":12,"decoration":"fountain"},
+      {"investments":14,"name":"Ray feeding","venue":"aquarium","customers":5},
+      {"investments":17,"name":"Fresh ice","venue":"stand","customers":7},
+      {"investments":20,"name":"Tasting nights","venue":"restaurant","customers":7}
+    ],
     "basic_fish": {"name":"Bay Sprat", "cost":6, "value":8, "size":12},
     "sample_art_cost": 60,
     "sample_income_per_10_min": 20,
-    "drawing_income_per_10_min": 120,
+    "drawing_income_per_10_min": 165,
     "fish_income_per_10_min": 20,
     "buildings": {
       "stand": {
@@ -131,7 +183,7 @@
         ]
       },
       "gallery": {
-        "name":"Art gallery", "cost":1200, "price":6, "min_price":2, "max_price":11,
+        "name":"Art gallery", "cost":3000, "price":6, "min_price":2, "max_price":11,
         "no_demand_price":12, "customers_per_10_min":25, "slots":6,
         "staff":[
           {"name":"Pia, guide", "cost":900, "customers":14},
@@ -143,7 +195,7 @@
         ]
       },
       "restaurant": {
-        "name":"Restaurant", "cost":2000, "price":10, "min_price":4, "max_price":18,
+        "name":"Restaurant", "cost":4800, "price":10, "min_price":4, "max_price":18,
         "no_demand_price":20, "customers_per_10_min":42, "fish_percent":150, "slots":4,
         "staff":[
           {"name":"Leo, cook", "cost":700, "customers":11},
@@ -155,7 +207,7 @@
         ]
       },
       "aquarium": {
-        "name":"Aquarium", "cost":3000, "price":8, "min_price":3, "max_price":15,
+        "name":"Aquarium", "cost":6000, "price":8, "min_price":3, "max_price":15,
         "no_demand_price":16, "customers_per_10_min":25, "slots":2,
         "staff":[
           {"name":"Ray, keeper", "cost":1100, "customers":12},

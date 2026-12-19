@@ -1,4 +1,4 @@
-"""Reproducible ten-minute estimates, with a two-second turnaround per cast."""
+"""Paired ten-minute trials with identical reaction patterns for each rod."""
 import json
 from pathlib import Path
 import random
@@ -12,50 +12,64 @@ from extras.games.deep_catch.fishing import Fishing
 from extras.games.shared.save_manager import Progress
 
 
-def session(settings, location, seed, miss_chance, upgraded=False):
-    player = random.Random(100000 + seed)
-    cost = sum(item['cost'] for item in settings['rod'].values()) if upgraded else 0
+def session(settings, location, seed, upgrades):
+    cost = sum(settings['rod'][key]['cost'] for key in upgrades)
     game = Fishing(Progress(cost), settings, random.Random(seed))
-    if upgraded:
-        for key in settings['rod']:
-            if not game.kit.purchase('rod', key):
-                raise AssertionError('Could not fit all upgrades')
+    for key in upgrades:
+        if not game.kit.purchase('rod', key):
+            raise AssertionError('Could not fit upgrade')
     game.travel(location)
     remaining = 600
-    sold = 0
+    sold = lost = cast = 0
     middle = (game.low + game.high) / 2
+    fps = settings['animation']['fight_fps']
     while remaining > 0:
+        # Model player inputs, never assign a win or a miss. Reuse each cast's
+        # input stream across loadouts even when one fight finishes earlier.
+        player = random.Random(100000 * seed + cast)
+        game.rng.seed(100000 * seed + cast + 50000)
+        cast += 1
         game.cast()
         wait = game.line['wait']
         if wait > remaining:
             break
         game.tick(wait, False)
         remaining -= wait
-        missed = player.random() < miss_chance
+        frames = 0
         while game.phase == 'fight' and remaining > 0:
-            dt = min(remaining, 0.2)
-            game.tick(dt, not missed and game.line['tension'] < middle)
+            if not frames:
+                held = game.line['tension'] < middle
+                delay = player.uniform(.2, .5)
+                if player.random() < .04:
+                    delay += player.uniform(.6, 1.3)
+                frames = round(delay * fps)
+            dt = min(remaining, 1 / fps)
+            game.tick(dt, held)
+            frames -= 1
             remaining -= dt
-        if remaining < 2:
-            break
-        game.tick(2, False)
-        remaining -= 2
         if game.phase == 'caught':
             game.decide(sell=True)
             sold += 1
-    return sold, game.progress.wallet.coins
+        elif game.phase == 'idle':
+            lost += 1
+        remaining -= 2
+        game.tick(2, False)
+    return sold, lost, game.progress.wallet.coins
+
+
+def estimate(settings, upgrades, trials=100):
+    results = [session(settings, place, seed, upgrades)
+               for place in LOCATIONS for seed in range(trials)]
+    sales, losses, income = zip(*results)
+    return sum(losses) / (sum(sales) + sum(losses)), mean(income)
 
 
 if __name__ == '__main__':
-    config = json.loads((ROOT / 'extras/games/settings.json').read_text())
-    print('First commissions:', sum(config['pixel_studio']['rewards'].values()))
-    for upgraded in (False, True):
-        misses = 0.2
-        print('Fully upgraded' if upgraded else 'Standard rod')
-        returns = []
-        for place in LOCATIONS:
-            trials = [session(config['deep_catch'], place, i, misses, upgraded) for i in range(300)]
-            caught, coins = zip(*trials)
-            returns.extend(coins)
-            print(place, 'miss rate', misses, 'sold', round(mean(caught), 2), 'coins', round(mean(coins), 2))
-        print('Equal location mix', round(mean(returns), 2))
+    rules = json.loads((ROOT / 'extras/games/settings.json').read_text())['deep_catch']
+    for gear in [(), ('line',), ('drag',), ('reel',), tuple(rules['rod'])]:
+        miss, coins = estimate(rules, gear)
+        if not gear:
+            base = coins
+        print(gear or 'standard', f'{miss:.2%} missed, {coins:.2f} per 10 min', flush=True)
+    cost = sum(item['cost'] for item in rules['rod'].values())
+    print(f'Cost {cost}, payback {10 * cost / (coins - base):.2f} minutes')

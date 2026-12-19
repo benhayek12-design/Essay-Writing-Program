@@ -5,6 +5,8 @@ from tkinter import ttk
 
 from ..base_game import BaseGame
 from ..shared import theme
+from ..shared.sound import Sounds
+from .pages import PAGES, Pages
 from .economy import Town
 from .stock import Stock
 from .wharf import INK, TEAL, WIDTH, Wharf
@@ -25,6 +27,9 @@ class Game(BaseGame):
         'Select an available item and use the button below it. A customer consumes the first queued '
         'fish. Visit Queued or On display to return unsold fish or exhibits. Each gallery picture and '
         'aquarium fish pays while displayed. Click a picture on the wall to inspect it.\n\n'
+        'In Orders, deliver available fish or license blue originals. Decorate to raise demand. '
+        'Purchases unlock levels. Check staff moods and daily profit in the tabs. '
+        'The clock also runs in Deep Catch. Each new day starts at 06:00.\n\n'
         'Income stops on pause, focus loss or leaving town. Click Resume to continue.'
     )
 
@@ -38,15 +43,25 @@ class Game(BaseGame):
         host.root.minsize(host.root.winfo_reqwidth(), host.root.winfo_reqheight())
 
     def build(self, parent):
-        self.town = Town(self.progress, self.host.settings[self.key])
-        self.wharf = Wharf(parent, self.select)
-        self.wharf.pack(pady=(0, 6))
+        self.town = Town(self.progress, self.host.settings[self.key], self.host.settings['deep_catch'])
+        self.sounds = Sounds(self.progress, self.host.settings['sound'])
+        self.next_crowd = self.next_register = 0
+        self.tabs = {}
+        self.wharf = Wharf(parent, self.click_shop)
+        self.wharf.pack()
+        ribbon = ttk.Frame(parent)
+        ribbon.pack(fill='x', pady=(3, 0))
+        for key, text in PAGES.items():
+            button = theme.Button(ribbon, text=text, command=lambda key=key: self.page(key), height=28)
+            button.pack(side='left', expand=True, fill='x', padx=2)
+            self.tabs[key] = button
         holder = ttk.Frame(parent)
         holder.pack(fill='x')
         holder.rowconfigure(0, minsize=theme.px(parent, 216))
         holder.columnconfigure(0, minsize=theme.px(parent, WIDTH), weight=1)
+        self.pages = Pages(holder, self)
         self.body = ttk.Frame(holder)
-        self.body.grid(sticky='nsew')
+        self.body.grid(row=0,column=0,sticky='nsew')
         self.manage = ttk.Frame(self.body, padding=(8, 5))
         self.manage.pack(side='left', fill='both', expand=True)
         self.title = ttk.Label(self.manage, font=('Segoe UI', 12, 'bold'), foreground=INK)
@@ -77,9 +92,32 @@ class Game(BaseGame):
         self.feedback = ttk.Label(parent, foreground=TEAL, anchor='center')
         self.feedback.pack(fill='x')
 
+    def page(self, key):
+        if self.mode == 'paused':
+            return
+        self.feedback.configure(text='')
+        for name, button in self.tabs.items():
+            button.configure(kind='navy' if name == key else 'soft')
+        if key == 'manage':
+            self.body.grid(row=0, column=0, sticky='nsew')
+        else:
+            self.body.grid_remove()
+        self.pages.show(key)
+        if key == 'manage' and self.running and self.name in self.town.venues:
+            self.describe()
+        if self.running:
+            self.refresh()
+
+    def click_shop(self, name):
+        if self.running and self.pages.page == 'decorate' and self.pages.choice:
+            self.pages.place_at(list(self.town.plans).index(name))
+        else:
+            self.select(name)
+
     def select(self, name):
         if self.mode == 'paused':
             return
+        self.page('manage')
         self.name = name
         plan = self.town.plans[name]
         self.wharf.paint(self.town, name)
@@ -130,9 +168,19 @@ class Game(BaseGame):
         town = self.town
         coins = town.wallet.coins
         if self.running:
-            minutes, seconds = divmod(town.state['seconds'], 60)
-            self.status.set(f"Shift {minutes:02}:{seconds:02}   +{town.state['earned']:,}"
-                            f"      •      Town earns {sum(map(town.rate, town.venues)):,.0f} / 10 min")
+            rush = town.rush
+            pace = rush['name'] + ' rush' if rush else ('Night' if town.night else 'Day')
+            end = town.events.message() or f"Shift +{town.state['earned']:,} coins"
+            self.status.set(f"Day {town.day}   {town.time_text}   {pace}     |     Level {town.level}   "
+                            f"Rating {town.rating:+d}     |     {end}")
+            if town.celebration:
+                self.feedback.configure(text=f"★  Level {town.level} unlocked!   {town.unlock_text(town.unlocked[-1])}  ★",
+                                        foreground=theme.CORAL)
+            elif self.feedback.cget('text').startswith('★'):
+                self.feedback.configure(text='', foreground=theme.TEAL)
+            self.pages.refresh()
+        if self.pages.page != 'manage':
+            return
         plan = town.plans[self.name]
         if self.name not in town.venues:
             self.unlock.state(['!disabled' if coins >= plan['cost'] else 'disabled'])
@@ -168,10 +216,29 @@ class Game(BaseGame):
             self.host.notice.configure(text=f'Progress is in memory. Could not save. {exc}')
 
     def changed(self, message):
-        self.feedback.configure(text=message)
-        self.describe()
+        self.feedback.configure(text=message, foreground=theme.TEAL)
+        self.wharf.paint(self.town, self.name)
+        if self.name in self.town.venues:
+            self.describe()
         self.refresh()
         self.checkpoint()
+
+    def sound(self, cue):
+        now = self.town.state['active']
+        self.sounds.play(cue, now)
+        if cue == 'crowd':
+            self.next_crowd = now + self.sounds.settings['crowd_interval_seconds']
+        if cue == 'register':
+            self.next_register = now + self.sounds.settings['register_interval_seconds']
+
+    def toggle_sound(self):
+        self.sounds.toggle()
+        if self.running and not self.sounds.muted:
+            self.sound('crowd')
+        self.checkpoint()
+
+    def on_pause(self):
+        self.sounds.stop()
 
     def on_start(self):
         self.refresh()
@@ -187,7 +254,24 @@ class Game(BaseGame):
             self.later(math.ceil(remaining * 1000), self.tick)
             return
         self.last_tick = now
+        previous = self.town.events.active
+        before = self.town.wallet.coins
         sales = self.town.tick()
+        tick = self.town.state['active']
+        if self.town.events.active != previous and self.town.events.active:
+            self.sound('alert')
+        elif self.town.wallet.coins > before and tick >= self.next_register:
+            self.sound('register')
+        elif tick >= self.next_crowd:
+            self.sound('crowd')
+        self.wharf.paint(self.town, self.name)
+        if self.name in self.town.venues and self.pages.page == 'manage':
+            self.describe()
+        if self.town.day_ended:
+            self.pages.selected_day = self.town.ledger.history[-1]['day']
+            if self.pages.page in ('manage', 'ledger'):
+                self.page('ledger')
+            self.feedback.configure(text='Dawn! The closing ledger is ready.')
         if self.name in sales:
             species, bonus = sales[self.name]
             self.feedback.configure(text=f'{species} served. Earned {bonus} extra coins.')
@@ -196,9 +280,10 @@ class Game(BaseGame):
             else:
                 self.stock.here.configure(text=f'Queued ({len(self.stock.items)}/{self.town.capacity(self.name)})')
         self.refresh()
-        if sales or self.town.state['seconds'] % 30 == 0:
+        if sales or self.town.day_ended or tick % self.town.rules['autosave_seconds'] == 0:
             self.checkpoint()
-        self.later(1000, self.tick)
+        # Count painting time toward this second, without paying for missed ticks.
+        self.later(max(1, math.ceil(1000 * (1 - (time.monotonic() - self.last_tick)))), self.tick)
 
     def confirm_restart(self):
         self.pause()
@@ -208,8 +293,11 @@ class Game(BaseGame):
 
     def on_restart(self):
         self.town.restart_shift()
+        self.mode = 'ready'
+        self.select(self.name)
         self.feedback.configure(text='New shift started.')
 
     def leave(self):
         super().leave()
+        self.sounds.close()
         self.host.root.minsize(*self.previous_min)

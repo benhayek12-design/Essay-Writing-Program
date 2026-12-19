@@ -2,6 +2,7 @@
 import math
 import random
 
+from ..shared import game_clock
 from . import LOCATIONS, validate_state
 from .collection import record, settle
 from .fish_data import Waters
@@ -71,8 +72,7 @@ class Fishing:
 
     @property
     def time_text(self):
-        minutes = (360 + int(self.clock * 1440 / self.day)) % 1440
-        return f'{minutes // 60:02}:{minutes % 60:02}'
+        return game_clock.display(self.clock, self.day)
 
     @property
     def target(self):
@@ -110,9 +110,7 @@ class Fishing:
                         f"Kept {fish['species']} for Harbor Town.")
 
     def advance_clock(self, seconds):
-        days, self.state['clock'] = divmod(self.clock + seconds, self.day)
-        if days:
-            self.kit.next_day(int(days))
+        game_clock.advance(self.state, seconds, self.day)
 
     def tick(self, seconds, held):
         if seconds <= 0:

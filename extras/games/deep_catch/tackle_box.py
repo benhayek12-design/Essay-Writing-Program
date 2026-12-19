@@ -81,10 +81,6 @@ class TackleBox:
     def notes(self):
         return NOTES[:self.finds.get('bottle', 0)]
 
-    def next_day(self, days):
-        self.data['day'] += days
-        self.data['progress'] = 0
-
     def settle(self, catch):
         """Award salvage and the daily bonus once, before Keep or Sell."""
         rules = self.config['treasure']

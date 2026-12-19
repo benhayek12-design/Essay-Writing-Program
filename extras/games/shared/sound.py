@@ -31,6 +31,16 @@ def write_clip(path, cue, duration):
         elif cue == 'splash':
             bubble = math.sin(math.tau * (330 + 650*u) * t)
             sample = (noise + raw * 0.27 + bubble * 0.13) * (1-u) ** 2
+        elif cue == 'crowd':
+            murmur = sum(math.sin(math.tau * pitch * t + 2*math.sin(speed*t))
+                         for pitch, speed in ((143, 9), (182, 7), (247, 11), (335, 13)))
+            sample = (noise*.65 + murmur*.033) * math.sin(math.pi*u)**2
+        elif cue == 'register':
+            bell = math.sin(math.tau*1320*t) + .4*math.sin(math.tau*1980*t)
+            sample = .55*bell*(1-u)**3 + .45*raw*(1-u)**24
+        elif cue == 'alert':
+            note = min(2, int(u*3))
+            sample = .46 * math.sin(math.tau*(440, 554, 659)[note]*t) * math.sin(3*math.pi*u)**2
         else:
             raise ValueError('Unknown sound.')
         samples.append(round(sample * 11200))
@@ -57,7 +67,7 @@ class Sounds:
             self.stop()
 
     def play(self, cue, now):
-        if self.muted or self.failed or (cue in ('waves', 'reel') and now < self.busy_until):
+        if self.muted or self.failed or (cue in ('waves', 'reel', 'crowd') and now < self.busy_until):
             return
         # On Windows SND_ASYNC requires a filename, not an in-memory WAV.
         try:
